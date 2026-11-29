@@ -105,6 +105,35 @@ still valid. Signing happens at the point your code calls `sign_event`,
 so the honesty guarantee is only as strong as what you choose to log and
 when.
 
+## MCP server (live)
+
+AgentProof runs as a hosted MCP server:
+
+- Endpoint: https://agentproof.173.199.122.43.nip.io/mcp (streamable HTTP, stateless)
+- MCP Registry: `io.nip.43.122.199.173.agentproof/agentproof` v0.3.0 — 10 tools
+- Front door: https://aioceanblue.com/agentproof/
+
+Tools include the production notary (`notary_open_log`, `notary_append`, `notary_verify`), `verify_log`, `lanturn_live`, `get_started`, `network_directory`, `network_join_message`, `join_network`, and `omega_edge_feed`.
+
+## Claude Code plugin
+
+This repo ships the AgentProof Claude Code plugin. Install it:
+
+```bash
+/plugin marketplace add cipherxsniper/agentproof
+/plugin install agentproof@agentproof-marketplace
+```
+
+Or connect the MCP server directly:
+
+```bash
+claude mcp add --transport http agentproof https://agentproof.173.199.122.43.nip.io/mcp
+```
+
+## Pilot
+
+Founding pilot: $998 one-time — https://buy.stripe.com/fZu6oG7UH9Nr0cPdosa7E3j
+
 ## License
 
 MIT

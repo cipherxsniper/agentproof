@@ -1,0 +1,13 @@
+{
+  "name": "agentproof-marketplace",
+  "owner": {
+    "name": "cipherxsniper"
+  },
+  "plugins": [
+    {
+      "name": "agentproof",
+      "source": "./plugins/agentproof",
+      "description": "AgentProof: signed, hash-chained audit logs for AI agents."
+    }
+  ]
+}
