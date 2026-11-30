@@ -1,0 +1,13 @@
+{
+  "name": "agentproof",
+  "version": "0.3.0",
+  "description": "AgentProof: signed, hash-chained audit logs for AI agents. Make any agent provable in one call, verify logs, and watch Lanturn Live.",
+  "author": {
+    "name": "Thomas Lee Harvey",
+    "url": "https://github.com/cipherxsniper/agentproof"
+  },
+  "homepage": "https://github.com/cipherxsniper/agentproof",
+  "repository": "https://github.com/cipherxsniper/agentproof",
+  "license": "MIT",
+  "keywords": ["agentproof", "mcp", "audit-log", "ed25519", "proof", "notary"]
+}
