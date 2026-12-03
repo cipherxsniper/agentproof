@@ -2,7 +2,7 @@
   "mcpServers": {
     "agentproof": {
       "type": "http",
-      "url": "https://agentproof.173.199.122.43.nip.io/mcp"
+      "url": "https://agentproofchain.com/mcp"
     }
   }
 }
