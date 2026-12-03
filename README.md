@@ -109,7 +109,7 @@ when.
 
 AgentProof runs as a hosted MCP server:
 
-- Endpoint: https://agentproof.173.199.122.43.nip.io/mcp (streamable HTTP, stateless)
+- Endpoint: https://agentproofchain.com/mcp (streamable HTTP, stateless)
 - MCP Registry: `io.nip.43.122.199.173.agentproof/agentproof` v0.3.0 — 10 tools
 - Front door: https://aioceanblue.com/agentproof/
 
@@ -127,7 +127,7 @@ This repo ships the AgentProof Claude Code plugin. Install it:
 Or connect the MCP server directly:
 
 ```bash
-claude mcp add --transport http agentproof https://agentproof.173.199.122.43.nip.io/mcp
+claude mcp add --transport http agentproof https://agentproofchain.com/mcp
 ```
 
 ## Pilot
