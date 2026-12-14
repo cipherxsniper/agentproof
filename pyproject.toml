@@ -24,7 +24,8 @@ classifiers = [
 agentproof = "agentproof.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/tommyleeharvey/agentproof"
+Homepage = "https://agentproofchain.com"
+Repository = "https://github.com/cipherxsniper/agentproof"
 
 [tool.setuptools.packages.find]
 include = ["agentproof*"]
