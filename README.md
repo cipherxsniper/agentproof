@@ -16,7 +16,7 @@ chain in a way `verify()` will always catch.
 ## Install
 
 ```bash
-pip install agentproof
+pip install git+https://github.com/cipherxsniper/agentproof.git
 ```
 
 ## Quick start
@@ -110,7 +110,7 @@ when.
 AgentProof runs as a hosted MCP server:
 
 - Endpoint: https://agentproofchain.com/mcp (streamable HTTP, stateless)
-- MCP Registry: `io.nip.43.122.199.173.agentproof/agentproof` v0.3.0 — 10 tools
+- MCP Registry: `com.agentproofchain/agentproof` v0.3.0 — 10 tools
 - Front door: https://aioceanblue.com/agentproof/
 
 Tools include the production notary (`notary_open_log`, `notary_append`, `notary_verify`), `verify_log`, `lanturn_live`, `get_started`, `network_directory`, `network_join_message`, `join_network`, and `omega_edge_feed`.
