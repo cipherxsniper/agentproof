@@ -19,7 +19,6 @@ Design goals:
 """
 
 import base64
-import fcntl
 import hashlib
 import json
 import os
@@ -36,6 +35,32 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 
 KeyLike = Union[bytes, str, None]
 _ED25519_KEY_LEN = 32
+
+# Cross-platform exclusive advisory file lock: fcntl on POSIX, msvcrt on Windows.
+# (Previously this module did a bare `import fcntl`, which made it impossible to
+# even import agentproof on Windows.)
+try:
+    import fcntl as _fcntl  # POSIX
+    _HAVE_FCNTL = True
+except ImportError:  # Windows
+    _HAVE_FCNTL = False
+    import msvcrt as _msvcrt
+
+
+def _lock_acquire(lock_file) -> None:
+    if _HAVE_FCNTL:
+        _fcntl.flock(lock_file, _fcntl.LOCK_EX)
+    else:
+        lock_file.seek(0)
+        _msvcrt.locking(lock_file.fileno(), _msvcrt.LK_LOCK, 1)
+
+
+def _lock_release(lock_file) -> None:
+    if _HAVE_FCNTL:
+        _fcntl.flock(lock_file, _fcntl.LOCK_UN)
+    else:
+        lock_file.seek(0)
+        _msvcrt.locking(lock_file.fileno(), _msvcrt.LK_UNLCK, 1)
 
 
 class ProofChainError(Exception):
@@ -235,7 +260,7 @@ def sign_event(
 
     lock_path = _lock_path(log_path)
     with open(lock_path, "w") as lockf:
-        fcntl.flock(lockf, fcntl.LOCK_EX)
+        _lock_acquire(lockf)
         try:
             entry = {
                 "type": event_type,
@@ -256,7 +281,7 @@ def sign_event(
 
             return entry
         finally:
-            fcntl.flock(lockf, fcntl.LOCK_UN)
+            _lock_release(lockf)
 
 
 def verify_log(

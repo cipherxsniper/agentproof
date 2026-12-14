@@ -25,9 +25,10 @@ way `verify()` will always catch.
 - **Verifiable offline, by anyone** — a third party checks a log against a published public key; no server and no trust in the agent required.
 - **Tamper-evident** — any edit, deletion, or insertion breaks `verify()`.
 - **Key rotation** — roll signing keys while keeping the chain continuously verifiable (`rotate_key`, `verify_chain_history`).
+- **External anchoring** — publish a checkpoint so history becomes immutable *even to the key holder*, not just to outsiders (`make_anchor`, `verify_against_anchor`). See [Anchoring](#anchoring--immutable-even-to-you).
 - **Replay** — walk a verified log back as a structured event stream (`replay_log`).
 - **Flexible key sources** — direct argument, environment variable, or keyfile, so it works on ephemeral/serverless hosts with no persistent disk.
-- **Small and portable** — pure Python, a single dependency (`cryptography`), Python 3.9+.
+- **Cross-platform** — Linux, macOS, and Windows; pure Python, a single dependency (`cryptography`), Python 3.9+.
 - **Hosted MCP server + Claude Code plugin** — drop-in for agent frameworks.
 
 ## Requirements
@@ -128,6 +129,8 @@ export_public_key(...)                            # derive the shareable public 
 rotate_key(...)                                   # roll the signing key, chain intact
 verify_chain_history(...)                         # verify across key rotations
 replay_log(log_path, ...)                         # stream back a verified log
+make_anchor(log_path, label=...)                  # mint a checkpoint to publish externally
+verify_against_anchor(log_path, anchor, ...)      # prove history matches a published anchor
 ProofChainError                                   # raised on any resolution/verification failure
 ```
 
@@ -139,6 +142,36 @@ and that the sequence hasn't been altered since. It does **not** verify that the
 and then signs that lie, the signature is still valid. Signing happens at the
 point your code calls `sign_event`, so the honesty guarantee is only as strong
 as what you choose to log, and when.
+
+## Anchoring — immutable even to you
+
+`verify_log` makes a log tamper-evident to anyone *without* the signing key. But
+you hold the key and the log is a local file, so you could regenerate the whole
+chain with different content and re-sign it — and `verify_log` would still pass.
+So on its own, the chain is not immutable to *you*, which is often exactly the
+party an audit needs to bind.
+
+**Anchoring** closes that gap. Periodically mint a checkpoint of the current head
+and publish it somewhere append-only you can't later alter — a transparency log,
+a dated public page, a counterparty's inbox, a periodically-published Merkle
+root. Later, anyone can prove the log still matches that published checkpoint.
+
+```python
+from agentproof import make_anchor, verify_against_anchor
+
+# after signing some events:
+anchor = make_anchor("agent.log", label="2026-12-14T11:00Z")
+# -> {"log_head_hash": "...", "entry_count": 42, "anchored_at": "...", ...}
+# PUBLISH `anchor` to an append-only external surface. That publication is what
+# makes the first 42 entries immutable — not this library.
+
+# later, anyone (even without your private key) can check it:
+ok, msg = verify_against_anchor("agent.log", anchor, pubkey_bytes=pub)
+# False if any entry at or before the anchor was rewritten, re-signed, or removed
+```
+
+No blockchain or coin is involved — an anchor is a tiny JSON record. Its strength
+comes entirely from where you publish it.
 
 ## MCP server (live)
 

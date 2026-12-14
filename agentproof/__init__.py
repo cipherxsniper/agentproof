@@ -9,6 +9,7 @@ from .core import (
     verify_log,
 )
 from .replay import replay_log
+from .anchor import make_anchor, verify_against_anchor
 
 __all__ = [
     "ProofChain",
@@ -20,4 +21,6 @@ __all__ = [
     "rotate_key",
     "verify_chain_history",
     "replay_log",
+    "make_anchor",
+    "verify_against_anchor",
 ]
