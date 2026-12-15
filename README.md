@@ -27,6 +27,7 @@ way `verify()` will always catch.
 - **Key rotation** — roll signing keys while keeping the chain continuously verifiable (`rotate_key`, `verify_chain_history`).
 - **External anchoring** — publish a checkpoint so history becomes immutable *even to the key holder*, not just to outsiders (`make_anchor`, `verify_against_anchor`). See [Anchoring](#anchoring--immutable-even-to-you).
 - **Boundary capture** — sign the *real* tool I/O (call args, results, file bytes before/after, command output, HTTP body) by hash, so proof binds to what actually happened, not the agent's self-report (`Recorder`, `verify_artifact`). See [Boundary capture](#boundary-capture--prove-what-actually-happened).
+- **Key→identity attestation** — bind a key to a domain/email/URL and let a verifier check that binding against the domain's own DNS or `.well-known`, so they learn *whose* key signed (`sign_identity`, `read_identity`, `verify_domain_binding`, `verify_dns_binding`). See [Identity](#identity--whose-key-is-this).
 - **Replay** — walk a verified log back as a structured event stream (`replay_log`).
 - **Flexible key sources** — direct argument, environment variable, or keyfile, so it works on ephemeral/serverless hosts with no persistent disk.
 - **Cross-platform** — Linux, macOS, and Windows; pure Python, a single dependency (`cryptography`), Python 3.9+.
@@ -138,6 +139,10 @@ Recorder(log_path=..., signing_key=...)           # boundary-capture signer (rea
   .record_command(argv)                           #   sign argv, exit, real stdout/stderr hash
   .record_http(method, url, status, body)         #   sign the real response-body hash
 verify_artifact(entry, body=/path=)               # confirm an artifact matches the signed hash
+sign_identity(chain, identity, kind="domain")     # bind the chain's key to an identity
+read_identity(log_path, pubkey_bytes=...)         # read + verify a log's identity claim
+verify_domain_binding(domain, pubkey_b64, ...)    # check the domain vouches via .well-known
+verify_dns_binding(domain, pubkey_b64, ...)       # check the domain vouches via DNS TXT
 ProofChainError                                   # raised on any resolution/verification failure
 ```
 
@@ -214,6 +219,45 @@ committed to without being written into the log. Boundary capture narrows the
 ["what this doesn't do"](#what-this-doesnt-do) gap: you still only prove what
 you instrument, but at the boundary the agent can no longer sign a result that
 differs from the bytes that actually crossed it.
+
+## Identity — whose key is this?
+
+`verify_log` proves a signature came from *a* key, but not *whose*. Attestation
+adds that in two layers.
+
+**1. Signed identity claim (in-chain).** The signer binds its key to a claimed
+identity. `read_identity` confirms the claim was signed by that very key:
+
+```python
+from agentproof import ProofChain, sign_identity, read_identity
+
+chain = ProofChain("agent.log", signing_key=key)
+sign_identity(chain, "acme.com", kind="domain")   # "this key claims to be acme.com"
+
+ok, claim = read_identity("agent.log", pubkey_bytes=pub)   # -> claim["identity"] == "acme.com"
+```
+
+A claim alone only proves *who the key says it is* — anyone can claim any domain.
+
+**2. Independent domain binding (out-of-band).** The domain owner vouches for the
+key through a channel only they control, so the binding becomes real:
+
+```python
+from agentproof import well_known_document, verify_domain_binding, dns_txt_record, verify_dns_binding
+
+# Option A — host this at https://acme.com/.well-known/agentproof.json (TLS proves control):
+doc = well_known_document([pub_b64], identity="acme.com")
+ok, why = verify_domain_binding("acme.com", pub_b64)      # fetches it over HTTPS
+
+# Option B — publish a DNS TXT record (only the domain owner can):
+name, value = dns_txt_record("acme.com", pub_b64)         # _agentproof.acme.com  "v=ap1; k=..."
+ok, why = verify_dns_binding("acme.com", pub_b64, txt_lookup=my_resolver)
+```
+
+The network I/O is injectable, so you can plug in your own resolver/fetcher (or
+test entirely offline). Full flow for a verifier: `verify_log` (signatures) →
+`read_identity` (who the key claims to be) → `verify_domain_binding` /
+`verify_dns_binding` (does that domain actually vouch for the key).
 
 ## MCP server (live)
 
