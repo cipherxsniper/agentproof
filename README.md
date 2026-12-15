@@ -49,7 +49,12 @@ pip install git+https://github.com/cipherxsniper/agentproof.git
 ## Quick start
 
 ```python
-from agentproof import sign_event, verify_log
+import os
+from agentproof import sign_event, verify_log, generate_key
+
+# one-time: make a signing key and expose it (or run `agentproof keygen` and
+# export AGENTPROOF_SIGNING_KEY in your shell instead)
+_, os.environ["AGENTPROOF_SIGNING_KEY"] = generate_key()
 
 sign_event(
     "agent.log",
