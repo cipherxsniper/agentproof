@@ -28,6 +28,7 @@ way `verify()` will always catch.
 - **External anchoring** — publish a checkpoint so history becomes immutable *even to the key holder*, not just to outsiders (`make_anchor`, `verify_against_anchor`). See [Anchoring](#anchoring--immutable-even-to-you).
 - **Boundary capture** — sign the *real* tool I/O (call args, results, file bytes before/after, command output, HTTP body) by hash, so proof binds to what actually happened, not the agent's self-report (`Recorder`, `verify_artifact`). See [Boundary capture](#boundary-capture--prove-what-actually-happened).
 - **Key→identity attestation** — bind a key to a domain/email/URL and let a verifier check that binding against the domain's own DNS or `.well-known`, so they learn *whose* key signed (`sign_identity`, `read_identity`, `verify_domain_binding`, `verify_dns_binding`). See [Identity](#identity--whose-key-is-this).
+- **Auto-instrumentation** — make a whole toolset self-signing in one line, or sign a model's entire turn of tool calls (OpenAI, Anthropic, and MCP shapes) with no framework dependency (`instrument`, `record_tool_calls`). See [Auto-instrumentation](#auto-instrumentation).
 - **Replay** — walk a verified log back as a structured event stream (`replay_log`).
 - **Flexible key sources** — direct argument, environment variable, or keyfile, so it works on ephemeral/serverless hosts with no persistent disk.
 - **Cross-platform** — Linux, macOS, and Windows; pure Python, a single dependency (`cryptography`), Python 3.9+.
@@ -144,6 +145,9 @@ sign_identity(chain, identity, kind="domain")     # bind the chain's key to an i
 read_identity(log_path, pubkey_bytes=...)         # read + verify a log's identity claim
 verify_domain_binding(domain, pubkey_b64, ...)    # check the domain vouches via .well-known
 verify_dns_binding(domain, pubkey_b64, ...)       # check the domain vouches via DNS TXT
+instrument(recorder, tools)                        # make a dict/list of tools self-signing
+record_tool_calls(recorder, tool_calls, executor)  # sign a turn of OpenAI/Anthropic/MCP tool calls
+normalize_tool_call(call)                          # -> (id, name, args) from any tool-call shape
 ProofChainError                                   # raised on any resolution/verification failure
 ```
 
@@ -259,6 +263,35 @@ The network I/O is injectable, so you can plug in your own resolver/fetcher (or
 test entirely offline). Full flow for a verifier: `verify_log` (signatures) →
 `read_identity` (who the key claims to be) → `verify_domain_binding` /
 `verify_dns_binding` (does that domain actually vouch for the key).
+
+## Auto-instrumentation
+
+Calling `sign_event` by hand at every tool boundary is friction. Two helpers
+remove it, and both are framework-agnostic — they operate on plain dicts and
+callables, so they work with OpenAI, Anthropic, and MCP without importing any
+of those libraries.
+
+Make a whole toolset self-signing in one line:
+
+```python
+from agentproof import Recorder, instrument
+
+rec = Recorder(log_path="agent.log", signing_key=key)
+tools = instrument(rec, {"read_file": read_file, "charge_card": charge_card})
+tools["charge_card"](amount=50, to="acct_9")   # signed automatically, with its real args + result
+```
+
+Or sign a model's entire turn of tool calls, whatever shape they come in:
+
+```python
+from agentproof import record_tool_calls
+
+# tool_calls is what the model returned — OpenAI {"function":{...}}, Anthropic
+# tool_use {"name","input"}, or MCP/plain {"name","arguments"} (mixed is fine).
+results = record_tool_calls(rec, tool_calls, executor=run_one_tool)
+# each call's real args + result (or error) is signed; `results` is normalized
+# [{tool_call_id, name, ok, result|error}] ready to hand back to the model.
+```
 
 ## MCP server (live)
 

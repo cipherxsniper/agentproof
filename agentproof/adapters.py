@@ -14,6 +14,7 @@ valid. That's a fundamental limit of signing, not a bug here.
 import functools
 import hashlib
 import json
+import time
 from typing import Any, Callable, Optional, Union
 from pathlib import Path
 
@@ -163,3 +164,97 @@ def record_http_call(
         signing_key=signing_key, keyfile=keyfile,
         env_var=env_var, keyfile_env_var=keyfile_env_var,
     )
+
+
+# --------------------------------------------------------------------------- #
+# Auto-instrumentation (recommended): one line to make a toolset self-signing,
+# and a batch recorder that understands OpenAI, Anthropic, and MCP tool-call
+# shapes without importing any of those libraries. These record through a
+# Recorder (agentproof.recorder), so they inherit boundary capture, the hash
+# chain, key handling, rotation and anchoring.
+# --------------------------------------------------------------------------- #
+
+def normalize_tool_call(call: dict):
+    """
+    Extract (call_id, name, args) from a single tool call in any of the common
+    shapes, so one adapter handles every major agent framework:
+
+      - OpenAI:    {"id","function":{"name","arguments": "<json str>"}}
+      - Anthropic: {"id"/"tool_use_id","name","input": {...}}   (tool_use block)
+      - MCP/plain: {"name","arguments"/"input"/"params": {...}}
+
+    args is always returned as a dict (a JSON-string arguments field is parsed;
+    if it won't parse it's wrapped as {"_raw": <string>} rather than lost).
+    """
+    if not isinstance(call, dict):
+        raise ValueError("tool call must be a dict")
+    call_id = call.get("id") or call.get("tool_call_id") or call.get("tool_use_id")
+
+    if isinstance(call.get("function"), dict):  # OpenAI function-call shape
+        fn = call["function"]
+        name = fn.get("name")
+        raw = fn.get("arguments")
+    else:  # Anthropic tool_use / MCP / plain
+        name = call.get("name")
+        raw = call.get("input")
+        if raw is None:
+            raw = call.get("arguments")
+        if raw is None:
+            raw = call.get("params")
+
+    if raw is None:
+        args: Any = {}
+    elif isinstance(raw, str):
+        try:
+            args = json.loads(raw or "{}")
+        except json.JSONDecodeError:
+            args = {"_raw": raw}
+    else:
+        args = raw
+    return call_id, name, args
+
+
+def instrument(recorder, tools):
+    """
+    Make a whole toolset self-signing in one line. `tools` is either a dict
+    {name: callable} or an iterable of callables; returns the same shape with
+    each callable wrapped so every real call (its args, return value or
+    exception, and duration) is recorded through `recorder`.
+
+        tools = instrument(recorder, {"read_file": read_file, "charge": charge})
+        tools["charge"](amount=50, to="acct_9")   # signed automatically
+    """
+    if isinstance(tools, dict):
+        return {name: recorder.record(name)(fn) for name, fn in tools.items()}
+    return [recorder.record(getattr(fn, "__name__", None))(fn) for fn in tools]
+
+
+def record_tool_calls(recorder, tool_calls, executor, raise_on_error: bool = False):
+    """
+    Execute and sign a whole turn's worth of model tool calls, whatever the
+    framework. `tool_calls` is the list a model returned (OpenAI/Anthropic/MCP
+    shapes, mixed is fine); `executor(name, args) -> result` runs one tool.
+
+    Each call's REAL args and result (or error) are recorded through the
+    Recorder. Returns a list of normalized results you can feed back to the
+    model: {"tool_call_id", "name", "ok", "result" | "error"}. By default a
+    tool error is captured as a failed result (so the agent loop continues and
+    the model can react); set raise_on_error=True to propagate instead.
+    """
+    out = []
+    for call in tool_calls:
+        call_id, name, args = normalize_tool_call(call)
+        label = name or "<unknown>"
+        t0 = time.time()
+        try:
+            result = executor(name, args)
+        except BaseException as e:  # noqa: BLE001 - record, then capture or re-raise
+            recorder.record_call(label, args=args, error=e, started_at=t0, ended_at=time.time())
+            out.append({"tool_call_id": call_id, "name": name, "ok": False,
+                        "error": f"{type(e).__name__}: {e}"})
+            if raise_on_error:
+                raise
+            continue
+        recorder.record_call(label, args=args, result=result, started_at=t0, ended_at=time.time())
+        out.append({"tool_call_id": call_id, "name": name, "ok": True, "result": result})
+    return out

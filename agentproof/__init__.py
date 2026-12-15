@@ -21,6 +21,7 @@ from .attest import (
     dns_txt_record,
     verify_dns_binding,
 )
+from .adapters import instrument, record_tool_calls, normalize_tool_call
 
 __all__ = [
     "ProofChain",
@@ -47,4 +48,7 @@ __all__ = [
     "verify_domain_binding",
     "dns_txt_record",
     "verify_dns_binding",
+    "instrument",
+    "record_tool_calls",
+    "normalize_tool_call",
 ]
