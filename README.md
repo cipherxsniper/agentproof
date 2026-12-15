@@ -26,6 +26,7 @@ way `verify()` will always catch.
 - **Tamper-evident** — any edit, deletion, or insertion breaks `verify()`.
 - **Key rotation** — roll signing keys while keeping the chain continuously verifiable (`rotate_key`, `verify_chain_history`).
 - **External anchoring** — publish a checkpoint so history becomes immutable *even to the key holder*, not just to outsiders (`make_anchor`, `verify_against_anchor`). See [Anchoring](#anchoring--immutable-even-to-you).
+- **Boundary capture** — sign the *real* tool I/O (call args, results, file bytes before/after, command output, HTTP body) by hash, so proof binds to what actually happened, not the agent's self-report (`Recorder`, `verify_artifact`). See [Boundary capture](#boundary-capture--prove-what-actually-happened).
 - **Replay** — walk a verified log back as a structured event stream (`replay_log`).
 - **Flexible key sources** — direct argument, environment variable, or keyfile, so it works on ephemeral/serverless hosts with no persistent disk.
 - **Cross-platform** — Linux, macOS, and Windows; pure Python, a single dependency (`cryptography`), Python 3.9+.
@@ -131,6 +132,12 @@ verify_chain_history(...)                         # verify across key rotations
 replay_log(log_path, ...)                         # stream back a verified log
 make_anchor(log_path, label=...)                  # mint a checkpoint to publish externally
 verify_against_anchor(log_path, anchor, ...)      # prove history matches a published anchor
+Recorder(log_path=..., signing_key=...)           # boundary-capture signer (real tool I/O)
+  .record()                                       #   decorator: sign real call args + result
+  .record_file_mutation(path, fn)                 #   sign file SHA-256 before + after
+  .record_command(argv)                           #   sign argv, exit, real stdout/stderr hash
+  .record_http(method, url, status, body)         #   sign the real response-body hash
+verify_artifact(entry, body=/path=)               # confirm an artifact matches the signed hash
 ProofChainError                                   # raised on any resolution/verification failure
 ```
 
@@ -172,6 +179,41 @@ ok, msg = verify_against_anchor("agent.log", anchor, pubkey_bytes=pub)
 
 No blockchain or coin is involved — an anchor is a tiny JSON record. Its strength
 comes entirely from where you publish it.
+
+## Boundary capture — prove what actually happened
+
+`sign_event` signs whatever dict you hand it, so a plain log proves the agent's
+*self-report*. The `Recorder` signs at the **boundary** instead — the real tool
+call and its real result — committing to a SHA-256 of each artifact's actual
+bytes, so the proof binds to what happened rather than to a description of it.
+
+```python
+from agentproof import Recorder, verify_artifact
+
+rec = Recorder(log_path="agent.log", signing_key=key)
+
+@rec.record()                                      # args + return value signed automatically
+def charge_card(amount, to):
+    ...
+
+rec.record_file_mutation("report.csv", write_report)   # SHA-256 before AND after
+rec.record_command(["pytest", "-q"])                   # argv, exit code, real stdout/stderr hash
+entry = rec.record_http("GET", url, resp.status, resp.content)  # real response-body hash
+```
+
+Because each entry commits to the hash of the real bytes, a third party who
+holds the artifact can confirm the agent really saw or produced exactly those
+bytes — which the signature alone never proved:
+
+```python
+matched, actual = verify_artifact(entry, path="report.csv")  # True iff bytes match the signed hash
+```
+
+Hashes (not raw bytes) are stored by default, so secrets and large payloads are
+committed to without being written into the log. Boundary capture narrows the
+["what this doesn't do"](#what-this-doesnt-do) gap: you still only prove what
+you instrument, but at the boundary the agent can no longer sign a result that
+differs from the bytes that actually crossed it.
 
 ## MCP server (live)
 

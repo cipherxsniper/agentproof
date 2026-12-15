@@ -10,6 +10,7 @@ from .core import (
 )
 from .replay import replay_log
 from .anchor import make_anchor, verify_against_anchor
+from .recorder import Recorder, verify_artifact, sha256_bytes, sha256_file, sha256_value
 
 __all__ = [
     "ProofChain",
@@ -23,4 +24,9 @@ __all__ = [
     "replay_log",
     "make_anchor",
     "verify_against_anchor",
+    "Recorder",
+    "verify_artifact",
+    "sha256_bytes",
+    "sha256_file",
+    "sha256_value",
 ]
