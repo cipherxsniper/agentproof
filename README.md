@@ -31,6 +31,7 @@ way `verify()` will always catch.
 - **Replay** — walk a verified log back as a structured event stream (`replay_log`).
 - **Flexible key sources** — direct argument, environment variable, or keyfile, so it works on ephemeral/serverless hosts with no persistent disk.
 - **Cross-platform** — Linux, macOS, and Windows; pure Python, a single dependency (`cryptography`), Python 3.9+.
+- **Scales to long-running agents** — O(1) appends (the head is read by seeking to the end, not re-reading the whole log) and streaming verification (no whole-file load).
 - **Hosted MCP server + Claude Code plugin** — drop-in for agent frameworks.
 
 ## Requirements

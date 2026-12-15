@@ -158,6 +158,32 @@ def _lock_path(log_path: Path) -> Path:
     return log_path.with_name(log_path.name + ".lock")
 
 
+def _last_line_text(log_path: Path) -> str:
+    """
+    Return the last non-empty line of log_path WITHOUT reading the whole file,
+    by seeking to the end and scanning backwards a block at a time. This keeps
+    append O(1) in the size of the log instead of O(n) (which made a long-lived
+    agent's log cost O(n^2) overall).
+    """
+    with open(log_path, "rb") as f:
+        f.seek(0, os.SEEK_END)
+        pos = f.tell()
+        if pos == 0:
+            return ""
+        block = 4096
+        buf = b""
+        while pos > 0:
+            step = min(block, pos)
+            pos -= step
+            f.seek(pos)
+            buf = f.read(step) + buf
+            stripped = buf.rstrip(b"\r\n")
+            nl = stripped.rfind(b"\n")
+            if nl != -1:
+                return stripped[nl + 1:].decode("utf-8", "strict")
+        return buf.rstrip(b"\r\n").decode("utf-8", "strict")
+
+
 def _read_last_entry_hash(log_path: Path) -> str:
     """
     Return the entry_hash of the last complete line in log_path, or
@@ -168,7 +194,9 @@ def _read_last_entry_hash(log_path: Path) -> str:
     """
     if not log_path.exists() or log_path.stat().st_size == 0:
         return "genesis"
-    last_line = log_path.read_text().strip().splitlines()[-1]
+    last_line = _last_line_text(log_path).strip()
+    if not last_line:
+        return "genesis"
     try:
         parsed = json.loads(last_line)
         return parsed["entry_hash"]
@@ -310,40 +338,47 @@ def verify_log(
     else:
         pub = Ed25519PublicKey.from_public_bytes(pubkey_bytes)
 
-    lines = log_path.read_text().strip().splitlines()
-    if not lines:
-        return False, "log is empty"
-
+    # Stream the log line-by-line instead of loading it all into memory, so
+    # verifying a long-lived agent's log stays O(1) in memory.
     expected_prev = "genesis"
-    for i, line in enumerate(lines):
-        try:
-            entry = json.loads(line)
-        except json.JSONDecodeError:
-            return False, f"entry {i} is not valid JSON — corrupt or partial write"
+    count = 0
+    with open(log_path, "r") as f:
+        for raw in f:
+            line = raw.strip()
+            if not line:
+                continue
+            i = count
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                return False, f"entry {i} is not valid JSON — corrupt or partial write"
 
-        if entry.get("prev_hash") != expected_prev:
-            return False, f"chain broken at entry {i}: prev_hash mismatch"
+            if entry.get("prev_hash") != expected_prev:
+                return False, f"chain broken at entry {i}: prev_hash mismatch"
 
-        sig_b64 = entry.get("signature")
-        entry_hash = entry.get("entry_hash")
-        if sig_b64 is None or entry_hash is None:
-            return False, f"entry {i} missing signature or entry_hash"
+            sig_b64 = entry.get("signature")
+            entry_hash = entry.get("entry_hash")
+            if sig_b64 is None or entry_hash is None:
+                return False, f"entry {i} missing signature or entry_hash"
 
-        check_entry = {k: v for k, v in entry.items() if k not in ("signature", "entry_hash")}
-        msg = json.dumps(check_entry, sort_keys=True, default=str).encode()
+            check_entry = {k: v for k, v in entry.items() if k not in ("signature", "entry_hash")}
+            msg = json.dumps(check_entry, sort_keys=True, default=str).encode()
 
-        recomputed_hash = hashlib.sha256(msg + sig_b64.encode()).hexdigest()
-        if recomputed_hash != entry_hash:
-            return False, f"entry_hash mismatch at entry {i} — log tampered"
+            recomputed_hash = hashlib.sha256(msg + sig_b64.encode()).hexdigest()
+            if recomputed_hash != entry_hash:
+                return False, f"entry_hash mismatch at entry {i} — log tampered"
 
-        try:
-            pub.verify(base64.b64decode(sig_b64), msg)
-        except InvalidSignature:
-            return False, f"invalid signature at entry {i} — forged or corrupted"
+            try:
+                pub.verify(base64.b64decode(sig_b64), msg)
+            except InvalidSignature:
+                return False, f"invalid signature at entry {i} — forged or corrupted"
 
-        expected_prev = entry_hash
+            expected_prev = entry_hash
+            count += 1
 
-    return True, f"{len(lines)} entries verified, chain intact"
+    if count == 0:
+        return False, "log is empty"
+    return True, f"{count} entries verified, chain intact"
 
 
 def export_public_key(
