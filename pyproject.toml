@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 # `agentproofchain` because the bare `agentproof` name on PyPI belongs to an
 # unrelated project; this name matches agentproofchain.com and is owner-held.
 name = "agentproofchain"
-version = "0.1.0"
+version = "0.3.0"
 description = "Cryptographically signed, tamper-evident audit logs for autonomous agents"
 readme = "README.md"
 license = { text = "MIT" }
