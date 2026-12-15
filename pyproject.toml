@@ -3,7 +3,10 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "agentproof"
+# PyPI distribution name (the import package stays `agentproof`). Published as
+# `agentproofchain` because the bare `agentproof` name on PyPI belongs to an
+# unrelated project; this name matches agentproofchain.com and is owner-held.
+name = "agentproofchain"
 version = "0.1.0"
 description = "Cryptographically signed, tamper-evident audit logs for autonomous agents"
 readme = "README.md"
