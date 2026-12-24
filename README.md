@@ -19,6 +19,14 @@ Each log entry is signed with Ed25519 and references the SHA-256 hash of the
 entry before it. Editing, deleting, or inserting an entry breaks the chain in a
 way `verify()` will always catch.
 
+## Status
+
+- **Live hosted MCP server:** `https://agentproofchain.com/mcp` (Ed25519 + SHA-256; answering as `agentproof` v0.3.0).
+- **Legal:** a Nevada business — Thomas Lee Harvey dba AgentProof.
+- **Paper:** [*The Linked System*](https://aioceanblue.com/agentproof/linked-system/) (Doc `TLS-2026-1212-01`), with [on-chain verification](https://aioceanblue.com/agentproof/log/n4ktprnunkke4).
+- **Roadmap & completion record:** [ROADMAP.md](ROADMAP.md) — every milestone dated and evidence-tagged.
+- **Pricing:** open source **$0** · Verified Listing **$49/mo** · Founding Pilot **$998** one-time.
+
 ## Features
 
 - **Ed25519 signatures + SHA-256 hash chain** — every entry is signed and bound to the one before it.
