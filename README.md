@@ -27,6 +27,12 @@ way `verify()` will always catch.
 - **Roadmap & completion record:** [ROADMAP.md](ROADMAP.md) — every milestone dated and evidence-tagged.
 - **Pricing:** open source **$0** · Verified Listing **$49/mo** · Founding Pilot **$998** one-time.
 
+## Papers
+
+- **[The Linked System](papers/the-linked-system.pdf)** (PDF) — Doc `TLS-2026-1212-01`.
+  [Live page](https://aioceanblue.com/agentproof/linked-system/) · [on-chain verification](https://aioceanblue.com/agentproof/log/n4ktprnunkke4).
+  SHA-256 `f785169b89ee6c796fe37b5edb0d1ad9f000be4b7948c3bf226e9482a06925ae`.
+
 ## Features
 
 - **Ed25519 signatures + SHA-256 hash chain** — every entry is signed and bound to the one before it.
