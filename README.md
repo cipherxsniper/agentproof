@@ -132,6 +132,24 @@ Publish your own public key with:
 agentproof pubkey
 ```
 
+## Signed model evals
+
+`tools/agentproof_eval.py` is a single file with no dependencies (MIT). It signs your model's eval results so anyone
+can verify them in one click.
+
+```bash
+python tools/agentproof_eval.py sign --claim "My-7B on HumanEval pass@1" --model me/my-7b \
+    --field right=118 --field n=164 --file humaneval.jsonl
+python tools/agentproof_eval.py verify          # checks ./exam_chain.jsonl against ./pubkey.txt
+python tools/agentproof_eval.py badge me/my-7b  # model-card badge linking to the browser verifier
+```
+
+Upload `exam_chain.jsonl` and `pubkey.txt` to your Hugging Face repo. Then
+`https://agentproofchain.com/verify-model/?repo=OWNER/REPO` checks every signature in the reader's browser.
+Sign the failed runs too. Live example:
+[cipherxsnier/ocean-blue-coder-3b-rft](https://huggingface.co/cipherxsnier/ocean-blue-coder-3b-rft) (6 signed
+entries, including two rejected training rounds).
+
 ## CLI
 
 ```bash
