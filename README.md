@@ -134,21 +134,23 @@ agentproof pubkey
 
 ## Signed model evals
 
-`tools/agentproof_eval.py` is a single file with no dependencies (MIT). It signs your model's eval results so anyone
-can verify them in one click.
+`agentproof-eval` signs your model's eval results so anyone can verify them in one click. No dependencies, MIT.
+Install it from [PyPI](https://pypi.org/project/agentproof-eval/) or use the single file `tools/agentproof_eval.py`;
+both work the same.
 
 ```bash
-python tools/agentproof_eval.py sign --claim "My-7B on HumanEval pass@1" --model me/my-7b \
+pip install agentproof-eval
+agentproof-eval sign --claim "My-7B on HumanEval pass@1" --model me/my-7b \
     --field right=118 --field n=164 --file humaneval.jsonl
-python tools/agentproof_eval.py verify          # checks ./exam_chain.jsonl against ./pubkey.txt
-python tools/agentproof_eval.py badge me/my-7b  # model-card badge linking to the browser verifier
+agentproof-eval verify          # checks ./exam_chain.jsonl against ./pubkey.txt
+agentproof-eval badge me/my-7b  # model-card badge linking to the browser verifier
 ```
 
 Upload `exam_chain.jsonl` and `pubkey.txt` to your Hugging Face repo. Then
 `https://agentproofchain.com/verify-model/?repo=OWNER/REPO` checks every signature in the reader's browser.
 Sign the failed runs too. Live example:
-[cipherxsnier/ocean-blue-coder-3b-rft](https://huggingface.co/cipherxsnier/ocean-blue-coder-3b-rft) (6 signed
-entries, including two rejected training rounds).
+[cipherxsnier/ocean-blue-coder-3b-rft](https://huggingface.co/cipherxsnier/ocean-blue-coder-3b-rft) (9 signed
+entries, including rejected and held training rounds and the published training dataset). More: [agentproofchain.com/evals](https://agentproofchain.com/evals/).
 
 ## CLI
 

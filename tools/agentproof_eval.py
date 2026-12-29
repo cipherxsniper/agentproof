@@ -3,6 +3,8 @@
 
 One file, no dependencies (uses the `cryptography` package when installed, otherwise built-in pure-Python Ed25519).
 
+  pip install agentproof-eval   (or download the single file; both work the same)
+
   python3 agentproof_eval.py sign --claim "My-7B on HumanEval pass@1" --model me/my-7b --field right=118 --field n=164 --file humaneval.jsonl
   python3 agentproof_eval.py verify            check ./exam_chain.jsonl against ./pubkey.txt
   python3 agentproof_eval.py badge me/my-7b    print a model-card badge linking to the browser verifier
@@ -11,8 +13,8 @@ Each `sign` appends one entry to exam_chain.jsonl (Ed25519 signature + SHA-256 h
 Upload both files to your Hugging Face model repo; https://agentproofchain.com/verify-model/?repo=OWNER/REPO then
 checks every entry in the reader's browser. Sign failed runs too: a chain that shows rejected attempts is worth more.
 
-What it proves: these results were signed by this key, in this order, and nothing was changed, removed or inserted
-afterwards. What it does not prove: that the eval was run honestly. Publish your scripts so others can re-run it.
+What it proves: these results were signed by this key, in this order, and nothing was changed, inserted, reordered
+or removed from before the newest entry afterwards (dropping the newest entries shows in your repo's history). What it does not prove: that the eval was run honestly. Publish your scripts so others can re-run it.
 Key: ~/.agentproof/key.json (or AGENTPROOF_KEYFILE / AGENTPROOF_SIGNING_KEY). Never share or upload it.
 https://agentproofchain.com  MIT License, (c) 2026 Thomas Lee Harvey
 """
@@ -24,7 +26,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 # ----------------------------------------------------------------------------------------------- Ed25519
 try:  # fast path
@@ -256,7 +258,12 @@ def cmd_sign(a):
     print(f"signed entry {n} into {chain}  (entry_hash {entry['entry_hash'][:16]}...)")
     print(f"public key: {pub_b64}")
     print(f"next: upload {CHAIN} and {PUBFILE} to the root of your Hugging Face model repo, then run:  "
-          f"python {Path(sys.argv[0]).name} badge OWNER/REPO")
+          f"{_self_cmd()} badge OWNER/REPO")
+
+
+def _self_cmd() -> str:
+    n = Path(sys.argv[0]).name
+    return f"python {n}" if n.endswith(".py") else "agentproof-eval"
 
 
 def cmd_verify(a):
@@ -277,7 +284,8 @@ def cmd_badge(a):
 
 def main():
     import argparse
-    ap = argparse.ArgumentParser(prog="agentproof_eval.py", description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(prog=_self_cmd().replace("python ", ""), description=__doc__.split("\n\n")[0])
+    ap.add_argument("--version", action="version", version=f"agentproof-eval {VERSION} ({BACKEND})")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("sign", help="append one signed result to DIR/exam_chain.jsonl")
     s.add_argument("--claim", required=True, help='what was measured, e.g. "My-7B on HumanEval, pass@1"')
