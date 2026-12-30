@@ -56,10 +56,24 @@ within a few days.
 
 ## Log contents & privacy
 
-By default the library and the `Recorder` store **hashes**, not raw payloads, so
-secrets and large blobs are committed to without being written into a shareable
-log. What you pass to `sign_event` directly is stored as given — don't put
-secrets in a raw `sign_event` payload you intend to share.
+`sign_event` stores exactly what you pass it — don't put secrets in a raw
+`sign_event` payload you intend to share.
+
+**`Recorder` stores more than a hash by default — this was previously stated
+incorrectly.** `record_call`, `record_file_mutation`, and `record_http` always
+write a SHA-256 of the real argument/result/output bytes (so a holder of the
+artifact can confirm it independently), but as currently released they ALSO
+write up to 200 characters of a plain-text preview of the arguments, result,
+and (for file mutations) the returned value — in the clear, in the shared log,
+with no way to turn it off. If any of those values can contain a secret
+(a password, a token, a key), that secret can end up readable in the log
+itself, not just committed to by hash.
+
+Until a release with an opt-out ships: avoid recording calls whose arguments,
+results, or file-mutation return values may contain secrets, or copy
+`Recorder._preview` out and neuter it in a subclass. Large blobs sent through
+`record_file_mutation`/`record_command`/`record_http` are hashed, not
+previewed, and are not affected by this.
 
 ## Cryptography
 

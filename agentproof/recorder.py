@@ -17,8 +17,12 @@ by hash:
 Each entry commits to a hash of the real artifact, not a description of it. A
 third party who holds the artifact can then independently confirm the agent
 really saw/produced exactly those bytes (`verify_artifact`) — the signature
-alone never proved that. Hashes (not raw bytes) are stored by default, so secrets
-and large blobs are committed to without being written into the log.
+alone never proved that. Large blobs (files, command output, HTTP bodies) are
+committed to by hash only. Call arguments, return values, and file-mutation
+return values are ALSO hashed, but as currently released a plain-text preview
+of up to 200 characters of each is written into the log too, with no opt-out —
+see SECURITY.md's "Log contents & privacy" before recording a call whose
+arguments or results might contain a secret.
 
 Everything signs through a ProofChain, so boundary-captured events inherit the
 hash chain, key handling, rotation, and anchoring from the rest of agentproof.
