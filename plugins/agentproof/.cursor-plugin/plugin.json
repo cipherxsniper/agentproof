@@ -1,6 +1,6 @@
 {
   "name": "agentproof",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "AgentProof: signed, hash-chained audit logs for AI agents. Make any agent provable in one call, verify logs, and watch Lanturn Live.",
   "author": {
     "name": "Thomas Lee Harvey",
