@@ -19,7 +19,6 @@ import base64
 import json
 import os
 import re
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Optional, Tuple, Union
 
@@ -484,34 +483,6 @@ def recover_log(
     log_path = Path(log_path).expanduser()
     try:
         with F.lock_for(log_path):
-            rep = F.scan(log_path, F.ed_pub(seed))
-            if rep.ok:
-                return None
-            if not log_path.is_file() or not log_path.stat().st_size:
-                raise ProofChainError(f"{log_path}: {rep.reason}")
-            with open(log_path, "rb") as f:
-                f.seek(rep.good_bytes)
-                damaged = f.read()
-            torn = b"\n" not in damaged.strip(b" \t\r\n")
-            if torn:
-                try:
-                    F.strict_json(damaged.strip(b" \t\r\n"))
-                    torn = False                    # a complete line that fails is not a torn write
-                except F.FormatError:
-                    pass
-            if not torn:
-                raise ProofChainError(f"{log_path}: {rep.reason}. This is not a torn final line, so it was left untouched")
-            aside = Path(f"{log_path}.damaged-{datetime.now(timezone.utc):%Y%m%dT%H%M%S%fZ}")
-            with open(aside, "xb") as f:
-                f.write(damaged)
-                f.flush()
-                os.fsync(f.fileno())
-            with open(log_path, "r+b") as f:
-                f.truncate(rep.good_bytes)
-                f.flush()
-                os.fsync(f.fileno())
-            return F.append_locked(log_path, seed, F.RECOVERED, {
-                "damaged_bytes": len(damaged), "damaged_sha256": F.hashlib.sha256(damaged).hexdigest(),
-                "preserved_as": aside.name})["data"]
+            return F.recover_locked(log_path, seed)
     except F.FormatError as e:
         raise ProofChainError(str(e)) from None

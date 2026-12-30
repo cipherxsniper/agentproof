@@ -644,6 +644,41 @@ def append(path, seed, etype, data, timeout=120.0, check_key=True):
         return append_locked(path, seed, etype, data, check_key)
 
 
+def recover_locked(path, seed):
+    """Set a torn final line aside and record it. The caller holds lock_for(path). See core.recover_log."""
+    path = str(path)
+    rep = scan(path, ed_pub(seed))
+    if rep.ok:
+        return None
+    if not os.path.isfile(path) or not os.path.getsize(path):
+        raise FormatError(f"{path}: {rep.reason}")
+    with open(path, "rb") as f:
+        f.seek(rep.good_bytes)
+        damaged = f.read()
+    tail = damaged.strip(b" \t\r\n")
+    torn = b"\n" not in tail
+    if torn:
+        try:
+            strict_json(tail)
+            torn = False                    # a complete line that fails is not a torn write
+        except FormatError:
+            pass
+    if not torn:
+        raise FormatError(f"{path}: {rep.reason}. This is not a torn final line, so it was left untouched")
+    aside = f"{path}.damaged-{datetime.now(timezone.utc):%Y%m%dT%H%M%S%fZ}"
+    with open(aside, "xb") as f:
+        f.write(damaged)
+        f.flush()
+        os.fsync(f.fileno())
+    with open(path, "r+b") as f:
+        f.truncate(rep.good_bytes)
+        f.flush()
+        os.fsync(f.fileno())
+    return append_locked(path, seed, RECOVERED, {
+        "damaged_bytes": len(damaged), "damaged_sha256": hashlib.sha256(damaged).hexdigest(),
+        "preserved_as": os.path.basename(aside)})["data"]
+
+
 def atomic_write(path, data):
     """Replace a file so that a reader sees the old content or the new content, never a mix."""
     tmp = f"{path}.tmp-{os.getpid()}-{random.randrange(1 << 48):x}"
