@@ -5,6 +5,9 @@ on:
     branches: [master, main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: py${{ matrix.python-version }} on ${{ matrix.os }}
@@ -25,5 +28,28 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e .
           pip install pytest
+      - name: Source checks (compiles, no duplicate definitions, copies in sync)
+        run: |
+          python tools/check_source.py
+          python tools/sync_format.py --check
+      - name: Every verifier in this repo against test-vectors/
+        run: pytest -q tests/test_vectors.py
       - name: Run tests
         run: pytest -q
+
+  no-dependencies:
+    # The eval tool and the plugin promise to work with nothing installed. Prove it where nothing is.
+    name: nothing installed, py${{ matrix.python-version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.9", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Standalone checks without the cryptography package
+        run: python tests/standalone_check.py
