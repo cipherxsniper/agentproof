@@ -1,5 +1,5 @@
 """
-agentproof.anchor — external checkpoints ("anchors") that make history
+agentproof.anchor: external checkpoints ("anchors") that make history
 immutable even to the key holder.
 
 Why this exists
@@ -25,48 +25,56 @@ anchor, and verification fails — even though the re-signed chain is internally
 valid. The anchor's security comes entirely from where you publish it; this
 module just mints the record and checks a log against it.
 
+An anchor is also the way to catch a truncated log: a log with its newest entries
+cut off is a valid shorter log, and only something remembered elsewhere shows it.
+Entries added after your latest anchor are not covered by it.
+
 No blockchain or coin is involved. An anchor is a tiny JSON record.
 """
-import json
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Tuple
 
-from .core import ProofChainError, verify_log
+from . import _format as F
+from .core import ProofChainError, _resolve_pub
 
 ANCHOR_VERSION = 1
 
 
-def _read_lines(log_path: Path):
-    if not log_path.exists() or log_path.stat().st_size == 0:
-        return []
-    return log_path.read_text().strip().splitlines()
-
-
-def make_anchor(log_path, label: Optional[str] = None) -> dict:
+def make_anchor(log_path, label: Optional[str] = None, pubkey_bytes: Optional[bytes] = None) -> dict:
     """
     Mint an anchor for the current head of `log_path`. PUBLISH the returned
-    record to an append-only external surface; that publication — not this
-    function — is what makes the anchored history immutable to the signer.
+    record to an append-only external surface; that publication, not this
+    function, is what makes the anchored history immutable to the signer.
+
+    The whole hash chain is checked first (and every signature too, if
+    pubkey_bytes is given), so a broken log cannot be anchored.
 
     Returns a JSON-serializable dict:
       {version, log_head_hash, entry_count, anchored_at, label}
     """
-    log_path = Path(log_path).expanduser()
-    lines = _read_lines(log_path)
-    if not lines:
-        raise ProofChainError(f"cannot anchor {log_path}: log does not exist or is empty")
-    try:
-        head = json.loads(lines[-1])["entry_hash"]
-    except (json.JSONDecodeError, KeyError) as e:
-        raise ProofChainError(f"cannot anchor {log_path}: last line is not a valid entry ({e})")
+    rep = F.scan(Path(log_path).expanduser(), pubkey_bytes)
+    if not rep.ok:
+        raise ProofChainError(f"cannot anchor {log_path}: {rep.reason}")
     return {
         "version": ANCHOR_VERSION,
-        "log_head_hash": head,
-        "entry_count": len(lines),
+        "log_head_hash": rep.head,
+        "entry_count": rep.count,
         "anchored_at": datetime.now(timezone.utc).isoformat(),
         "label": label,
     }
+
+
+def _anchor_problem(anchor) -> Optional[str]:
+    if not isinstance(anchor, dict) or "log_head_hash" not in anchor or "entry_count" not in anchor:
+        return "needs log_head_hash and entry_count"
+    if type(anchor.get("version")) is not int or anchor["version"] != ANCHOR_VERSION:
+        return f"unsupported anchor version {ascii(anchor.get('version'))[:20]}"
+    if type(anchor["entry_count"]) is not int or anchor["entry_count"] < 1:
+        return "entry_count must be a whole number of at least 1"
+    if not F.is_hash(anchor["log_head_hash"]):
+        return "log_head_hash must be a 64-character lowercase hex hash"
+    return None
 
 
 def verify_against_anchor(
@@ -82,45 +90,34 @@ def verify_against_anchor(
     Verify `log_path` against a previously-published `anchor`.
 
     Two things must hold:
-      1. The chain is internally intact and every signature verifies
-         (delegates to verify_log).
+      1. The chain is internally intact and every signature verifies.
       2. The log still contains at least `anchor['entry_count']` entries, and
          the entry at that position still has `anchor['log_head_hash']` as its
-         entry_hash — i.e. nothing at or before the anchor was rewritten,
+         entry_hash, i.e. nothing at or before the anchor was rewritten,
          re-signed, or removed.
 
     Returns (True, msg) if the anchor holds, else (False, reason).
     """
-    log_path = Path(log_path).expanduser()
-    if not isinstance(anchor, dict) or "log_head_hash" not in anchor or "entry_count" not in anchor:
-        return False, "anchor record is malformed (needs log_head_hash and entry_count)"
-
-    ok, msg = verify_log(
-        log_path, pubkey_bytes=pubkey_bytes, signing_key=signing_key,
-        keyfile=keyfile, env_var=env_var, keyfile_env_var=keyfile_env_var,
-    )
-    if not ok:
-        return False, f"chain invalid: {msg}"
-
-    lines = _read_lines(log_path)
-    n = anchor["entry_count"]
-    if len(lines) < n:
+    problem = _anchor_problem(anchor)
+    if problem:
+        return False, f"anchor record is malformed ({problem})"
+    pub = _resolve_pub(pubkey_bytes, signing_key, keyfile, env_var, keyfile_env_var)
+    n, found = anchor["entry_count"], []
+    rep = F.scan(Path(log_path).expanduser(), pub, lambda i, x: found.append(x.entry_hash) if i == n - 1 else None)
+    if not rep.ok:
+        return False, f"chain invalid: {rep.reason}"
+    if not found:
         return False, (
             f"anchor expects at least {n} entries but the log now has "
-            f"{len(lines)} — entries at or before the anchor were removed"
+            f"{rep.count}: entries at or before the anchor were removed"
         )
-    try:
-        anchored_hash = json.loads(lines[n - 1])["entry_hash"]
-    except (json.JSONDecodeError, KeyError, IndexError) as e:
-        return False, f"could not read entry {n} to check against the anchor ({e})"
-
-    if anchored_hash != anchor["log_head_hash"]:
+    if found[0] != anchor["log_head_hash"]:
         return False, (
             f"anchor mismatch at entry {n}: published head "
             f"{anchor['log_head_hash']} does not match the log's current "
-            f"{anchored_hash} — history at or before the anchor was rewritten"
+            f"{found[0]}: history at or before the anchor was rewritten"
         )
     return True, (
         f"anchor holds: entries 1..{n} match the published head "
-        f"{anchor['log_head_hash'][:12]}... (log now has {len(lines)} entries)"
+        f"{anchor['log_head_hash'][:12]}... (log now has {rep.count} entries)"
     )
