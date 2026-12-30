@@ -17,29 +17,58 @@ deliberately never stored, only hashed):
     claims. Catches a log edited to claim an approval that the
     declared policy would never have granted.
 
-  - http_call (and any wrap_tool_call event with args/return hashes):
-    if the caller supplies the real request/response bodies used
-    during the original run (a "fixture"), replay recomputes their
-    hashes and confirms they match request_hash/response_hash. This
-    proves the recorded evidence corresponds to specific known
-    payloads, not just "some hash".
+  - tool calls and HTTP calls: if the caller supplies the real request and
+    response used during the original run (a "fixture"), replay checks them
+    against what the entry committed to. This proves the recorded evidence
+    corresponds to specific known payloads, not just "some hash".
+
+A fixture that is wrong, misspelled, never used, or that cannot be checked
+makes the replay fail: a check that did not happen is never reported as a pass.
 
 This does NOT replay an http_call against the live network - agentproof
 never re-executes side-effecting actions. It only confirms the log is
 internally consistent with a supplied policy engine and/or fixture data.
 """
 
-import json
-import hashlib
 from pathlib import Path
-from typing import Optional, Union, Callable
+from typing import Optional, Union
 
-from .core import verify_log
+from . import _format as F
+from .adapters import _hash_json
+from .core import _resolve_pub, _seed
+from .recorder import _committed, sha256_value
+
+_ROLES = {"request": "args", "args": "args", "response": "result", "result": "result"}
 
 
-def _hash_json(obj) -> str:
-    blob = json.dumps(obj, sort_keys=True, default=str).encode()
-    return hashlib.sha256(blob).hexdigest()
+def _check_fixture(i, etype, data, fixture, root):
+    """Returns (number of claims checked, None) or (0, reason)."""
+    where = f"entry {i} ({etype})"
+    if not isinstance(fixture, dict) or not set(fixture) - {"openings"}:
+        return 0, f"{where}: the fixture must be a dict with request/args and/or response/result"
+    unknown = set(fixture) - set(_ROLES) - {"openings"}
+    if unknown:
+        return 0, f"{where}: unknown fixture field(s) {sorted(map(str, unknown))}"
+    openings = fixture.get("openings") or {}
+    stored = {role: (kind, value) for role, kind, value in _committed(data)}
+    checked = 0
+    for name in (k for k in fixture if k != "openings"):
+        role = _ROLES[name]
+        if role not in stored:
+            return 0, f"{where}: a {name} fixture was supplied, but the entry records no {role}"
+        kind, value = stored[role]
+        if kind == "sha256":
+            good = value in (sha256_value(fixture[name]), _hash_json(fixture[name]))
+        else:
+            opening = openings.get(role) or openings.get(name) or (root and F.open_commitment(root, role, value))
+            if not opening:
+                return 0, (f"{where}: the {name} fixture cannot be checked, because the entry stores a commitment. Pass the "
+                           f"signing key, or the opening key in the fixture's \"openings\"")
+            good = F.check_commitment(value, role, fixture[name], opening)
+        if not good:
+            return 0, f"{where}: supplied {name} fixture does not match what the log recorded"
+        checked += 1
+    return checked, None
 
 
 def replay_log(
@@ -47,6 +76,8 @@ def replay_log(
     policy_engine=None,
     fixtures: Optional[dict] = None,
     pubkey_bytes: Optional[bytes] = None,
+    signing_key=None,
+    keyfile=None,
 ):
     """
     Replay a signed log against known-good inputs and confirm every
@@ -61,39 +92,39 @@ def replay_log(
         (not verified, not counted as failures).
 
     fixtures: optional dict mapping entry index (0-based, position in
-        the log) -> {"request": <raw request body>, "response": <raw
-        response body>} for http_call/tool_call entries. If a fixture
-        is supplied for an entry, its hash is recomputed and compared
-        against the entry's stored request_hash/response_hash.
+        the log) -> {"request": <raw request>, "response": <raw
+        response>}; "args" and "result" mean the same. For a function
+        wrapped by Recorder.record or wrap_tool_call the request is
+        {"args": [...], "kwargs": {...}}. Every fixture must be used and
+        must match, or the replay fails.
 
-    Returns (True, "<n> entries replayed, all checkable claims match")
-    on success, or (False, "<reason>") on the first mismatch.
+    Entries that store commitments need the signing key (signing_key,
+    keyfile, or both omitted with pubkey_bytes omitted too), or per-value
+    opening keys: {"request": ..., "openings": {"args": <hex key>}}.
 
-    Always runs core.verify_log() first - replay is meaningless on a
-    log whose chain/signatures are already broken.
+    Returns (True, "<n> claim(s) replayed and matched ...") on success, or
+    (False, "<reason>") on the first mismatch. The chain and signatures are
+    verified in the same pass: replay is meaningless on a broken log.
     """
-    chain_ok, chain_msg = verify_log(log_path, pubkey_bytes=pubkey_bytes)
-    if not chain_ok:
-        return False, f"chain verification failed before replay: {chain_msg}"
+    pub = _resolve_pub(pubkey_bytes, signing_key, keyfile)
+    root = None
+    if signing_key is not None or keyfile is not None or pubkey_bytes is None:
+        root = F.commitment_root(_seed(signing_key, keyfile))
+    fixtures = dict(fixtures or {})
+    entries = []
+    rep = F.scan(Path(log_path).expanduser(), pub, lambda i, x: entries.append((i, x.entry)) if (
+        i in fixtures or x.entry.get("type") == "policy_decision") else None)
+    if not rep.ok:
+        return False, f"chain verification failed before replay: {rep.reason}"
 
-    fixtures = fixtures or {}
     checked = 0
-
-    with open(log_path) as f:
-        lines = [json.loads(line) for line in f if line.strip()]
-
-    for i, entry in enumerate(lines):
-        etype = entry.get("type")
-        data = entry.get("data", {})
+    for i, entry in entries:
+        etype, data = entry.get("type"), entry.get("data")
+        data = data if isinstance(data, dict) else {}
 
         if etype == "policy_decision" and policy_engine is not None:
-            action_type = data.get("action_type")
-            context = data.get("context", {})
-            claimed_allowed = data.get("allowed")
-            claimed_rule = data.get("rule_name")
-
-            decision = policy_engine.evaluate(action_type, context)
-
+            claimed_allowed, claimed_rule = data.get("allowed"), data.get("rule_name")
+            decision = policy_engine.evaluate(data.get("action_type"), data.get("context", {}))
             if decision.allowed != claimed_allowed or decision.rule_name != claimed_rule:
                 return False, (
                     f"entry {i} (policy_decision): log claims allowed="
@@ -102,24 +133,11 @@ def replay_log(
                     f"produces allowed={decision.allowed}, rule={decision.rule_name!r}"
                 )
             checked += 1
-
-        elif etype in ("http_call", "tool_call") and i in fixtures:
-            fixture = fixtures[i]
-            if "request" in fixture and "request_hash" in data:
-                recomputed = _hash_json(fixture["request"])
-                if recomputed != data["request_hash"]:
-                    return False, (
-                        f"entry {i} ({etype}): supplied request fixture hashes to "
-                        f"{recomputed}, but log records request_hash={data['request_hash']}"
-                    )
-                checked += 1
-            if "response" in fixture and "response_hash" in data:
-                recomputed = _hash_json(fixture["response"])
-                if recomputed != data["response_hash"]:
-                    return False, (
-                        f"entry {i} ({etype}): supplied response fixture hashes to "
-                        f"{recomputed}, but log records response_hash={data['response_hash']}"
-                    )
-                checked += 1
-
-    return True, f"{checked} claim(s) replayed and matched across {len(lines)} entries"
+        if i in fixtures:
+            n, problem = _check_fixture(i, etype, data, fixtures.pop(i), root)
+            if problem:
+                return False, problem
+            checked += n
+    if fixtures:
+        return False, f"fixture(s) for entries that do not exist: {sorted(map(repr, fixtures))} (the log has {rep.count})"
+    return True, f"{checked} claim(s) replayed and matched across {rep.count} entries"

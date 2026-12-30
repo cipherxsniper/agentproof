@@ -84,7 +84,7 @@ def test_replay_fixture_hash_match(tmp_path):
     resp_body = {"id": "pi_test123", "status": "succeeded"}
     record_http_call(
         log_path, method="POST", url="https://api.stripe.com/v1/payment_intents",
-        status_code=200, request_body=req_body, response_body=resp_body,
+        status_code=200, request_body=req_body, response_body=resp_body, plain_hashes=True,
     )
 
     fixtures = {0: {"request": req_body, "response": resp_body}}
@@ -105,7 +105,7 @@ def test_replay_fixture_hash_mismatch(tmp_path):
     record_http_call(
         log_path, method="POST", url="https://api.stripe.com/v1/payment_intents",
         status_code=200,
-        request_body={"amount": 12500}, response_body={"status": "succeeded"},
+        request_body={"amount": 12500}, response_body={"status": "succeeded"}, plain_hashes=True,
     )
 
     wrong_fixtures = {0: {"request": {"amount": 99999}}}
