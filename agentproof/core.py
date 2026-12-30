@@ -395,6 +395,7 @@ def verify_chain_history(
     segment_dirs: Optional[Iterable[Union[str, Path]]] = None,
     allow_legacy_links: bool = False,
     expected_head: Optional[str] = None,
+    anchors: Optional[dict] = None,
 ):
     """
     Verify log_path and every earlier segment it was rotated from. pubkey_bytes is the key of the NEWEST
@@ -406,6 +407,15 @@ def verify_chain_history(
     unless allow_legacy_links=True, in which case the message still says so.
 
     Earlier segments are looked up by file name only, in log_path's own folder or in segment_dirs.
+
+    The handover check proves the newer key was genuinely approved by whoever held the older key at
+    rotation time -- it does not prove which bytes that older key signed BEFORE the handover. Someone who
+    still holds (or regains) the older key can delete a real older segment, sign a different one in its
+    place, and hand over to the same newer key again; the result is internally consistent and this
+    function cannot tell. Closing that needs a commitment made outside this key's control: pass `anchors`
+    (`{os.path.realpath(path): anchor_dict}`, anchor_dict from `make_anchor()`) to pin the expected head of
+    the current segment and/or any linked older one. A pinned segment that doesn't match is rejected even
+    though the chain is otherwise self-consistent.
     """
     path = Path(log_path).expanduser()
     pub = _resolve_pub(pubkey_bytes, signing_key, keyfile, env_var, keyfile_env_var)
@@ -422,6 +432,12 @@ def verify_chain_history(
         rep = F.scan(path, pub, lambda i, x: first.append(x) if i == 0 else None)
         if not rep.ok:
             return False, rep.reason if newer is None else f"linked prior segment {path.name} failed verification: {rep.reason}"
+        if anchors and real in anchors:
+            from .anchor import verify_against_anchor
+
+            pin_ok, pin_msg = verify_against_anchor(path, anchors[real], pubkey_bytes=pub)
+            if not pin_ok:
+                return False, f"externally pinned anchor rejected {path.name}: {pin_msg}"
         if newer is None:
             problem = _check_expected(rep, expected_head, None)
             if problem:
