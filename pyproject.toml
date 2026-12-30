@@ -32,3 +32,8 @@ Repository = "https://github.com/cipherxsniper/agentproof"
 
 [tool.setuptools.packages.find]
 include = ["agentproof*"]
+
+[tool.pytest.ini_options]
+# Keep the test root inside this repo, whatever pytest.ini or module sits in a parent folder.
+testpaths = ["tests"]
+pythonpath = [".", "tests"]

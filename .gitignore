@@ -5,3 +5,6 @@ dist/
 build/
 .pytest_cache/
 *.log
+*.bak_*
+*.lock
+*.damaged-*

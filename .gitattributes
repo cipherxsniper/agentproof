@@ -1,0 +1,4 @@
+# Signed bytes must survive checkout unchanged on every OS.
+tests/fixtures/** -text
+test-vectors/** -text
+*.sh text eol=lf
