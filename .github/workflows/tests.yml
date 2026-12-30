@@ -12,7 +12,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # ubuntu-latest now resolves to 26.04, which actions/setup-python has no
+        # prebuilt 3.9 x64 build for -- 3.9 is only published for linux up to
+        # 24.04. Pin the Linux leg so both matrix Python versions actually install.
+        os: [ubuntu-24.04, windows-latest]
         python-version: ["3.9", "3.12"]
     steps:
       - uses: actions/checkout@v4
