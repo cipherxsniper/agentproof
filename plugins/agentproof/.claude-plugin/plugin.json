@@ -1,7 +1,7 @@
 {
   "name": "agentproof",
-  "version": "0.3.0",
-  "description": "AgentProof: signed, hash-chained audit logs for AI agents. Make any agent provable in one call, verify logs, and watch Lanturn Live.",
+  "version": "0.4.0",
+  "description": "AgentProof: signs every tool call Claude Code makes into a tamper-evident log on your machine, without asking the model to. Plus the hosted notary and log verifier.",
   "author": {
     "name": "Thomas Lee Harvey",
     "url": "https://github.com/cipherxsniper/agentproof"
@@ -9,5 +9,52 @@
   "homepage": "https://github.com/cipherxsniper/agentproof",
   "repository": "https://github.com/cipherxsniper/agentproof",
   "license": "MIT",
-  "keywords": ["agentproof", "mcp", "audit-log", "ed25519", "proof", "notary"]
+  "keywords": [
+    "agentproof",
+    "mcp",
+    "audit-log",
+    "ed25519",
+    "proof",
+    "notary"
+  ],
+  "userConfig": {
+    "strict": {
+      "type": "boolean",
+      "title": "Strict mode",
+      "description": "Block a tool call when it cannot be signed. Off: the call goes ahead and the gap is reported.",
+      "default": false
+    },
+    "home": {
+      "type": "string",
+      "title": "Folder for logs and receipts",
+      "description": "Leave empty for ~/.agentproof/claude-code"
+    },
+    "signer": {
+      "type": "string",
+      "title": "Separate signer address",
+      "description": "host:port of a signer you run as another user, so that Claude cannot read the key. Leave empty to sign in the hook. See SECURITY.md."
+    },
+    "signer_token": {
+      "type": "string",
+      "title": "Separate signer token",
+      "description": "The token that signer printed when it started",
+      "sensitive": true
+    },
+    "signer_pubkey": {
+      "type": "string",
+      "title": "Separate signer public key",
+      "description": "The public key that signer printed when it started"
+    },
+    "notary_log_id": {
+      "type": "string",
+      "title": "Hosted notary log id",
+      "description": "Optional, off when empty. Sends ONLY the log's head hash to the AgentProof notary."
+    },
+    "notary_log_key": {
+      "type": "string",
+      "title": "Hosted notary log key",
+      "description": "The secret log_key for that log",
+      "sensitive": true
+    }
+  }
 }

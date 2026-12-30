@@ -71,7 +71,7 @@ def test_field_matches_predicate(tmp_path, key):
     raw, _ = key
     log = tmp_path / "run.log"
     engine = PolicyEngine().add_rule(
-        "trusted_vendor", field_matches("vendor_id", r"^VEND-TRUSTED-"),
+        "trusted_vendor", field_matches("vendor_id", r"VEND-TRUSTED-\d+"),
         allow=True, reason="trusted vendor prefix",
     )
 

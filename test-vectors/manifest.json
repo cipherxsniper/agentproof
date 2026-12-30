@@ -1,0 +1,650 @@
+{
+ "format": "agentproof test vectors 1",
+ "checks": {
+  "log": "verify the file against pubkey",
+  "expect": "same, and it must end at expected_head / expected_count",
+  "anchor": "same, and the anchor must hold",
+  "history": "also verify every earlier segment, looked up in this folder"
+ },
+ "vectors": [
+  {
+   "file": "ok-v1.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": true,
+   "rule": "chain",
+   "note": "three v1 entries"
+  },
+  {
+   "file": "ok-v2.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": true,
+   "rule": "chain",
+   "note": "three v2 entries"
+  },
+  {
+   "file": "ok-v1-then-v2.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": true,
+   "rule": "version",
+   "note": "a v1 log continued by a v2 writer"
+  },
+  {
+   "file": "ok-crlf.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": true,
+   "rule": "lines",
+   "note": "CRLF line ends"
+  },
+  {
+   "file": "ok-blank-lines.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": true,
+   "rule": "lines",
+   "note": "blank lines are skipped and not counted"
+  },
+  {
+   "file": "ok-no-final-newline.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": true,
+   "rule": "lines",
+   "note": "a complete last line without its newline"
+  },
+  {
+   "file": "ok-v1-floats.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": true,
+   "rule": "v1-numbers",
+   "note": "Python float spellings: 3.0, 1e+16, 1e-07, -0.0"
+  },
+  {
+   "file": "ok-v2-floats.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": true,
+   "rule": "v2-bytes",
+   "note": "v2 signs the stored bytes, so spelling never matters"
+  },
+  {
+   "file": "ok-v2-foreign-spelling.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": true,
+   "rule": "v2-bytes",
+   "note": "a non-Python writer: other number spellings, raw UTF-8, other spacing in data"
+  },
+  {
+   "file": "ok-big-integers.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": true,
+   "rule": "v1-numbers",
+   "note": "integers beyond 2^53 must not be rounded"
+  },
+  {
+   "file": "ok-v1-nan.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": true,
+   "rule": "v1-numbers",
+   "note": "v1 writers could emit NaN and Infinity"
+  },
+  {
+   "file": "ok-key-order.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": true,
+   "rule": "v1-order",
+   "note": "v1 sorts keys by code point, not by UTF-16 unit; numeric-looking and __proto__ keys are ordinary"
+  },
+  {
+   "file": "ok-lone-surrogate.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": true,
+   "rule": "json",
+   "note": "an escaped lone surrogate is legal JSON"
+  },
+  {
+   "file": "bad-empty.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "empty",
+   "note": "an empty log proves nothing"
+  },
+  {
+   "file": "bad-line-array.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "json",
+   "note": "a line must be a JSON object with the required fields"
+  },
+  {
+   "file": "bad-line-number.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "json",
+   "note": "a line must be a JSON object with the required fields"
+  },
+  {
+   "file": "bad-line-null.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "json",
+   "note": "a line must be a JSON object with the required fields"
+  },
+  {
+   "file": "bad-line-empty-object.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "json",
+   "note": "a line must be a JSON object with the required fields"
+  },
+  {
+   "file": "bad-torn-tail.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "json",
+   "note": "a partly written last line"
+  },
+  {
+   "file": "bad-bom.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "json",
+   "note": "byte order mark"
+  },
+  {
+   "file": "bad-utf8.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "json",
+   "note": "invalid UTF-8"
+  },
+  {
+   "file": "bad-deep.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "limits",
+   "note": "nested deeper than 500 levels"
+  },
+  {
+   "file": "bad-duplicate-key.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "duplicate-keys",
+   "note": "a second data key: last-wins readers see the signed value, first-wins readers see 999"
+  },
+  {
+   "file": "bad-duplicate-key-nested.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "duplicate-keys",
+   "note": "the same inside data"
+  },
+  {
+   "file": "bad-duplicate-key-escaped.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "duplicate-keys",
+   "note": "keys are compared after unescaping"
+  },
+  {
+   "file": "bad-edited.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "entry-hash",
+   "note": "one value edited"
+  },
+  {
+   "file": "bad-removed-middle.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "chain",
+   "note": "an entry removed from the middle"
+  },
+  {
+   "file": "bad-reordered.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "chain",
+   "note": "two entries swapped"
+  },
+  {
+   "file": "bad-first-removed.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "chain",
+   "note": "the first entry must have prev_hash genesis"
+  },
+  {
+   "file": "bad-other-key.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "signature",
+   "note": "signed by a different key"
+  },
+  {
+   "file": "bad-signature-junk.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "base64",
+   "note": "junk characters, entry_hash recomputed"
+  },
+  {
+   "file": "bad-signature-bits.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "base64",
+   "note": "non-zero unused bits in the last character"
+  },
+  {
+   "file": "bad-signature-padding.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "base64",
+   "note": "missing padding"
+  },
+  {
+   "file": "bad-signature-high-s.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "signature",
+   "note": "S + L: a second signature made without the key"
+  },
+  {
+   "file": "bad-weak-key.jsonl",
+   "check": "log",
+   "pubkey": "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+   "valid": false,
+   "rule": "public-key",
+   "note": "under this small-order public key anyone can sign anything"
+  },
+  {
+   "file": "bad-v1-respelled-float.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "v1-numbers",
+   "note": "same value, different bytes than the signed text"
+  },
+  {
+   "file": "bad-v1-respelled-int.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "v1-numbers",
+   "note": "-0 is not how a v1 writer spells 0"
+  },
+  {
+   "file": "bad-version-3.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "version",
+   "note": "unknown version"
+  },
+  {
+   "file": "bad-version-1.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "version",
+   "note": "v1 entries carry no version field"
+  },
+  {
+   "file": "bad-version-float.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "version",
+   "note": "2.0 is not 2"
+  },
+  {
+   "file": "bad-version-removed.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "version",
+   "note": "downgrade attempt"
+  },
+  {
+   "file": "bad-v2-extra-field.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "v2-layout",
+   "note": "unknown top-level field"
+  },
+  {
+   "file": "bad-v2-missing-type.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "v2-layout",
+   "note": "missing field"
+  },
+  {
+   "file": "bad-v2-type-not-text.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "v2-layout",
+   "note": "type must be a string"
+  },
+  {
+   "file": "bad-v2-time.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "v2-layout",
+   "note": "signed_at must be a UTC timestamp"
+  },
+  {
+   "file": "bad-v2-nan.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "v2-numbers",
+   "note": "NaN is not JSON"
+  },
+  {
+   "file": "bad-v2-overflow.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "v2-numbers",
+   "note": "a number no reader can hold"
+  },
+  {
+   "file": "bad-v2-trailing-space.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "v2-layout",
+   "note": "bytes after the closing brace are not covered by the signature"
+  },
+  {
+   "file": "bad-v2-moved-fields.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "v2-layout",
+   "note": "signature and entry_hash must be last, in that order"
+  },
+  {
+   "file": "rotation-old.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": true,
+   "rule": "rotation",
+   "note": "closed by a handover to the new key"
+  },
+  {
+   "file": "rotation-new.jsonl",
+   "check": "history",
+   "pubkey": "YFbjQI5rYJXFbJ7gOBQEFQOvFW9uNp8ws6xI6wbKdiM=",
+   "valid": true,
+   "rule": "rotation",
+   "note": "continues rotation-old.jsonl"
+  },
+  {
+   "file": "bad-after-handover.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "rotation",
+   "note": "nothing may follow a handover"
+  },
+  {
+   "file": "bad-handover-wrong-old-key.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "rotation",
+   "note": "old_pubkey is not the key that signed the log"
+  },
+  {
+   "file": "bad-rotation-not-first.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "rotation",
+   "note": "key_rotation must be the first entry"
+  },
+  {
+   "file": "rotation-victim.jsonl",
+   "check": "log",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": true,
+   "rule": "chain",
+   "note": "someone else's log, never handed over"
+  },
+  {
+   "file": "bad-rotation-hijack.jsonl",
+   "check": "history",
+   "pubkey": "YFbjQI5rYJXFbJ7gOBQEFQOvFW9uNp8ws6xI6wbKdiM=",
+   "valid": false,
+   "rule": "rotation",
+   "note": "claims the victim's log without a handover"
+  },
+  {
+   "file": "bad-rotation-legacy-link.jsonl",
+   "check": "history",
+   "pubkey": "YFbjQI5rYJXFbJ7gOBQEFQOvFW9uNp8ws6xI6wbKdiM=",
+   "valid": false,
+   "rule": "rotation-legacy",
+   "note": "a v1 link: unauthenticated, never fully verified"
+  },
+  {
+   "file": "bad-rotation-cycle.jsonl",
+   "check": "history",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "rotation",
+   "note": "names itself as its predecessor"
+  },
+  {
+   "file": "bad-truncated.jsonl",
+   "check": "expect",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "truncation",
+   "note": "valid by itself; caught only by the expected head",
+   "expected_head": "71b7fd0d6ac3e5b8ceec1c413247d3aac94da2f8531575228bf588d369939e08",
+   "expected_count": 3
+  },
+  {
+   "file": "ok-v2.jsonl",
+   "check": "anchor",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": true,
+   "rule": "anchor",
+   "note": "the log grew after the anchor",
+   "anchor": {
+    "version": 1,
+    "log_head_hash": "0699fe2470870ba2efb00286ead552cec24cd762b91dafbef71c69d03c7d3e22",
+    "entry_count": 2,
+    "anchored_at": "2026-01-01T00:00:00+00:00",
+    "label": null
+   }
+  },
+  {
+   "file": "ok-blank-lines.jsonl",
+   "check": "anchor",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": true,
+   "rule": "anchor",
+   "note": "blank lines do not shift positions",
+   "anchor": {
+    "version": 1,
+    "log_head_hash": "0699fe2470870ba2efb00286ead552cec24cd762b91dafbef71c69d03c7d3e22",
+    "entry_count": 2,
+    "anchored_at": "2026-01-01T00:00:00+00:00",
+    "label": null
+   }
+  },
+  {
+   "file": "ok-v2.jsonl",
+   "check": "anchor",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "anchor",
+   "note": "a different hash at that position",
+   "anchor": {
+    "version": 1,
+    "log_head_hash": "0699fe2470870ba2efb00286ead552cec24cd762b91dafbef71c69d03c7d3e22",
+    "entry_count": 3,
+    "anchored_at": "2026-01-01T00:00:00+00:00",
+    "label": null
+   }
+  },
+  {
+   "file": "bad-truncated.jsonl",
+   "check": "anchor",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "anchor",
+   "note": "entries removed",
+   "anchor": {
+    "version": 1,
+    "log_head_hash": "0699fe2470870ba2efb00286ead552cec24cd762b91dafbef71c69d03c7d3e22",
+    "entry_count": 2,
+    "anchored_at": "2026-01-01T00:00:00+00:00",
+    "label": null
+   }
+  },
+  {
+   "file": "ok-v2.jsonl",
+   "check": "anchor",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "anchor",
+   "note": "entry_count must be a whole number of at least 1",
+   "anchor": {
+    "version": 1,
+    "log_head_hash": "0699fe2470870ba2efb00286ead552cec24cd762b91dafbef71c69d03c7d3e22",
+    "entry_count": 0,
+    "anchored_at": "2026-01-01T00:00:00+00:00",
+    "label": null
+   }
+  },
+  {
+   "file": "ok-v2.jsonl",
+   "check": "anchor",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "anchor",
+   "note": "entry_count must be a whole number of at least 1",
+   "anchor": {
+    "version": 1,
+    "log_head_hash": "0699fe2470870ba2efb00286ead552cec24cd762b91dafbef71c69d03c7d3e22",
+    "entry_count": -1,
+    "anchored_at": "2026-01-01T00:00:00+00:00",
+    "label": null
+   }
+  },
+  {
+   "file": "ok-v2.jsonl",
+   "check": "anchor",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "anchor",
+   "note": "entry_count must be a whole number of at least 1",
+   "anchor": {
+    "version": 1,
+    "log_head_hash": "0699fe2470870ba2efb00286ead552cec24cd762b91dafbef71c69d03c7d3e22",
+    "entry_count": 2.5,
+    "anchored_at": "2026-01-01T00:00:00+00:00",
+    "label": null
+   }
+  },
+  {
+   "file": "ok-v2.jsonl",
+   "check": "anchor",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "anchor",
+   "note": "entry_count must be a whole number of at least 1",
+   "anchor": {
+    "version": 1,
+    "log_head_hash": "0699fe2470870ba2efb00286ead552cec24cd762b91dafbef71c69d03c7d3e22",
+    "entry_count": "2",
+    "anchored_at": "2026-01-01T00:00:00+00:00",
+    "label": null
+   }
+  },
+  {
+   "file": "ok-v2.jsonl",
+   "check": "anchor",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "anchor",
+   "note": "entry_count must be a whole number of at least 1",
+   "anchor": {
+    "version": 1,
+    "log_head_hash": "0699fe2470870ba2efb00286ead552cec24cd762b91dafbef71c69d03c7d3e22",
+    "entry_count": true,
+    "anchored_at": "2026-01-01T00:00:00+00:00",
+    "label": null
+   }
+  },
+  {
+   "file": "ok-v2.jsonl",
+   "check": "anchor",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "anchor",
+   "note": "entry_count must be a whole number of at least 1",
+   "anchor": {
+    "version": 1,
+    "log_head_hash": "0699fe2470870ba2efb00286ead552cec24cd762b91dafbef71c69d03c7d3e22",
+    "entry_count": null,
+    "anchored_at": "2026-01-01T00:00:00+00:00",
+    "label": null
+   }
+  },
+  {
+   "file": "ok-v2.jsonl",
+   "check": "anchor",
+   "pubkey": "nDHXjeF5mp/ycDOWPMaPNeP9i97p0VapOFj7abU8VAE=",
+   "valid": false,
+   "rule": "anchor",
+   "note": "unknown anchor version",
+   "anchor": {
+    "version": 2,
+    "log_head_hash": "0699fe2470870ba2efb00286ead552cec24cd762b91dafbef71c69d03c7d3e22",
+    "entry_count": 2,
+    "anchored_at": "2026-01-01T00:00:00+00:00",
+    "label": null
+   }
+  }
+ ]
+}

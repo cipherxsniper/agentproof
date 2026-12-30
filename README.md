@@ -16,8 +16,12 @@ independently verified by anyone, without trusting the agent's own summary of
 events.
 
 Each log entry is signed with Ed25519 and references the SHA-256 hash of the
-entry before it. Editing, deleting, or inserting an entry breaks the chain in a
-way `verify()` will always catch.
+entry before it. Editing, inserting or reordering entries, or removing them from
+the start or middle, makes `verify()` fail. **Removing the newest entries does
+not**: what is left is a valid, shorter log. To catch that, compare the head hash
+or entry count with a copy kept elsewhere (`--expect-head`, `--expect-count`, or an
+[anchor](#anchoring--immutable-even-to-you)). The exact format and every rejection
+rule are in [SPEC.md](SPEC.md).
 
 ## Status
 
@@ -37,17 +41,18 @@ way `verify()` will always catch.
 
 - **Ed25519 signatures + SHA-256 hash chain** — every entry is signed and bound to the one before it.
 - **Verifiable offline, by anyone** — a third party checks a log against a published public key; no server and no trust in the agent required.
-- **Tamper-evident** — any edit, deletion, or insertion breaks `verify()`.
-- **Key rotation** — roll signing keys while keeping the chain continuously verifiable (`rotate_key`, `verify_chain_history`).
-- **External anchoring** — publish a checkpoint so history becomes immutable *even to the key holder*, not just to outsiders (`make_anchor`, `verify_against_anchor`). See [Anchoring](#anchoring--immutable-even-to-you).
-- **Boundary capture** — sign the *real* tool I/O (call args, results, file bytes before/after, command output, HTTP body) by hash, so proof binds to what actually happened, not the agent's self-report (`Recorder`, `verify_artifact`). See [Boundary capture](#boundary-capture--prove-what-actually-happened).
+- **Tamper-evident** — any edit, insertion, reordering, or removal from the start or middle breaks `verify()`. Cutting off the end needs an expected head, a count or an anchor.
+- **Key rotation** — the old key signs a handover naming the new key, so nobody else can attach their log to yours (`rotate_key`, `verify_chain_history`). Rotations made before 0.4 lack that signature and are reported as an unauthenticated legacy link.
+- **External anchoring** — publish a checkpoint so that even the key holder cannot change the history before it without being caught (`make_anchor`, `verify_against_anchor`). See [Anchoring](#anchoring--immutable-even-to-you).
+- **Boundary capture** — sign the *real* tool I/O (call args, results, file bytes before/after, command output, HTTP body) as a commitment, so the entry binds to the data that crossed the boundary, not to the agent's description of it (`Recorder`, `verify_artifact`). See [Boundary capture](#boundary-capture--prove-what-actually-happened).
 - **Key→identity attestation** — bind a key to a domain/email/URL and let a verifier check that binding against the domain's own DNS or `.well-known`, so they learn *whose* key signed (`sign_identity`, `read_identity`, `verify_domain_binding`, `verify_dns_binding`). See [Identity](#identity--whose-key-is-this).
 - **Auto-instrumentation** — make a whole toolset self-signing in one line, or sign a model's entire turn of tool calls (OpenAI, Anthropic, and MCP shapes) with no framework dependency (`instrument`, `record_tool_calls`). See [Auto-instrumentation](#auto-instrumentation).
 - **Replay** — walk a verified log back as a structured event stream (`replay_log`).
 - **Flexible key sources** — direct argument, environment variable, or keyfile, so it works on ephemeral/serverless hosts with no persistent disk.
 - **Cross-platform** — Linux, macOS, and Windows; pure Python, a single dependency (`cryptography`), Python 3.9+.
 - **Scales to long-running agents** — O(1) appends (the head is read by seeking to the end, not re-reading the whole log) and streaming verification (no whole-file load).
-- **Hosted MCP server + Claude Code plugin** — drop-in for agent frameworks.
+- **Claude Code plugin** — hooks sign every tool call Claude Code reports to them, without asking the model to.
+- **Hosted MCP server** — a notary for hashes, for any agent framework.
 
 ## Requirements
 
@@ -159,6 +164,13 @@ agentproof keygen                          # generate a new key
 agentproof verify path/to/agent.log        # verify using your own resolved key
 agentproof verify log.jsonl --pubkey B64   # verify against a specific public key
 agentproof pubkey                          # print your public key to share
+agentproof verify log.jsonl --pubkey B64 --expect-head HASH --expect-count N   # also catches a cut-off end
+agentproof anchor log.jsonl --pubkey B64   # print a checkpoint to publish
+agentproof verify log.jsonl --pubkey B64 --anchor anchor.json
+agentproof rotate old.jsonl new.jsonl --new-keyfile new.json   # hand over to a new key
+agentproof verify new.jsonl --pubkey B64 --history             # check every earlier segment too
+agentproof recover log.jsonl               # set a torn last line aside, never delete it
+agentproof intents log.jsonl               # calls that started and have no outcome
 ```
 
 ## Public API
@@ -179,7 +191,9 @@ Recorder(log_path=..., signing_key=...)           # boundary-capture signer (rea
   .record_file_mutation(path, fn)                 #   sign file SHA-256 before + after
   .record_command(argv)                           #   sign argv, exit, real stdout/stderr hash
   .record_http(method, url, status, body)         #   sign the real response-body hash
-verify_artifact(entry, body=/path=)               # confirm an artifact matches the signed hash
+verify_artifact(entry, pubkey_bytes=, body=/path=, role=, opening=)  # which recorded role an artifact matches
+recover_log(log_path, ...)                        # repair a torn last line, keeping the damaged bytes
+open_intents(log_path, ...)                       # calls that started and never finished
 sign_identity(chain, identity, kind="domain")     # bind the chain's key to an identity
 read_identity(log_path, pubkey_bytes=...)         # read + verify a log's identity claim
 verify_domain_binding(domain, pubkey_b64, ...)    # check the domain vouches via .well-known
@@ -233,15 +247,15 @@ comes entirely from where you publish it.
 
 `sign_event` signs whatever dict you hand it, so a plain log proves the agent's
 *self-report*. The `Recorder` signs at the **boundary** instead — the real tool
-call and its real result — committing to a SHA-256 of each artifact's actual
-bytes, so the proof binds to what happened rather than to a description of it.
+call and its real result — committing to each artifact's actual bytes, so the
+proof binds to what happened rather than to a description of it.
 
 ```python
 from agentproof import Recorder, verify_artifact
 
-rec = Recorder(log_path="agent.log", signing_key=key)
+rec = Recorder(log_path="agent.log", signing_key=key)   # intents=True also signs the start of each call
 
-@rec.record()                                      # args + return value signed automatically
+@rec.record()                                      # works on async functions and generators too
 def charge_card(amount, to):
     ...
 
@@ -250,19 +264,26 @@ rec.record_command(["pytest", "-q"])                   # argv, exit code, real s
 entry = rec.record_http("GET", url, resp.status, resp.content)  # real response-body hash
 ```
 
-Because each entry commits to the hash of the real bytes, a third party who
-holds the artifact can confirm the agent really saw or produced exactly those
-bytes — which the signature alone never proved:
+A third party who holds an artifact can confirm it is the one recorded. The entry
+is checked against the public key first, and the answer names the role that
+matched, so a file's old contents cannot pass as its new ones:
 
 ```python
-matched, actual = verify_artifact(entry, path="report.csv")  # True iff bytes match the signed hash
+m = verify_artifact(entry, pubkey_bytes=pub, path="report.csv", role="after")
+if m: print(m.role)
 ```
 
-Hashes (not raw bytes) are stored by default, so secrets and large payloads are
-committed to without being written into the log. Boundary capture narrows the
-["what this doesn't do"](#what-this-doesnt-do) gap: you still only prove what
-you instrument, but at the boundary the agent can no longer sign a result that
-differs from the bytes that actually crossed it.
+**What is stored.** Files, command output and HTTP bodies are stored as plain
+SHA-256 hashes, so anyone holding the artifact can check it. Call arguments,
+results, argv, URLs' query strings and error messages are often short enough to
+guess from a plain hash, so they are stored as keyed commitments instead: they
+reveal nothing, and you can open one later for an auditor without revealing any
+other (`rec.open_commitment`). `private_artifacts=True` does the same for files and
+output. No raw values are stored unless you ask for `previews=True`, which redacts
+what looks like a secret and can miss some. See [SPEC.md](SPEC.md#10-commitments).
+
+You still only prove what you instrument, and only that these bytes crossed the
+boundary.
 
 ## Identity — whose key is this?
 
@@ -347,14 +368,27 @@ Tools include the production notary (`notary_open_log`, `notary_append`,
 
 ## Claude Code plugin
 
-This repo ships the AgentProof Claude Code plugin. Install it:
+Once installed, the plugin's hooks sign every tool call Claude Code reports to
+them: what was about to run, how it ended, which subagent did it, and when the
+session started and stopped. The model is not asked to log anything.
 
 ```bash
 /plugin marketplace add cipherxsniper/agentproof
 /plugin install agentproof@agentproof-marketplace
 ```
 
-Or connect the MCP server directly:
+Nothing else to install; it needs Python 3.9 or newer on the machine. Logs, the key
+and a one-page receipt per session are in `~/.agentproof/claude-code/`. Inputs,
+outputs, errors and paths are stored only as keyed commitments. Tool names, ids,
+outcomes and times are stored in the clear.
+
+By default the signing key belongs to your own user account, so **an agent running
+in that account could read it, rewrite the log or switch the hooks off**.
+[SECURITY.md](SECURITY.md#claude-code-plugin-what-each-mode-proves) says what each
+mode proves, including a separate signer that keeps the key away from the agent.
+Options are listed in the [plugin README](plugins/agentproof/README.md).
+
+To connect only the MCP server:
 
 ```bash
 claude mcp add --transport http agentproof https://agentproofchain.com/mcp

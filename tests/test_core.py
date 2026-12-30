@@ -187,14 +187,14 @@ def test_rotate_key_links_segments(tmp_path, key):
     rotation_entry = rotate_key(old_log, new_log, new_signing_key=new_raw, old_signing_key=old_raw)
 
     assert rotation_entry["type"] == "key_rotation"
-    assert rotation_entry["data"]["prev_chain_log"] == str(old_log)
+    assert rotation_entry["data"]["prev_chain_log"] == old_log.name   # a file name, never a local path
 
     for i in range(3):
         sign_event(new_log, "step", {"i": 100 + i}, signing_key=new_raw)
 
     ok, msg = verify_chain_history(new_log, signing_key=new_raw)
     assert ok is True
-    assert "7 entries verified" in msg  # 3 old + 1 rotation + 3 new
+    assert "8 entries verified" in msg  # 3 old + 1 handover + 1 rotation + 3 new
     assert "2 segments" in msg
 
 
@@ -235,9 +235,11 @@ def test_verify_chain_history_catches_tampered_link(tmp_path, key):
     new_raw, _ = generate_key()
     rotate_key(old_log, new_log, new_signing_key=new_raw, old_signing_key=old_raw)
 
-    # append one more real entry to the OLD segment after rotation --
-    # this makes the recorded prev_chain_final_hash stale/wrong
-    sign_event(old_log, "step", {"i": 1}, signing_key=old_raw)
+    # the library refuses to extend a closed segment, so replace it with a different log by the same key
+    with pytest.raises(ProofChainError, match="closed"):
+        sign_event(old_log, "step", {"i": 1}, signing_key=old_raw)
+    old_log.unlink()
+    sign_event(old_log, "step", {"i": "rewritten"}, signing_key=old_raw)
 
     ok, msg = verify_chain_history(new_log, signing_key=new_raw)
     assert ok is False

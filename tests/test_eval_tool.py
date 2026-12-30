@@ -27,7 +27,7 @@ def test_eval_roundtrip():
         wrong = (pub2 / "pubkey.txt").read_text().strip()
         assert run(["verify", "--pubkey", wrong], d, env).returncode == 1
         b = run(["badge", "me/m"], d, env); assert "verify-model/?repo=me/m" in b.stdout
-        assert "0.1.1" in run(["--version"], d, env).stdout
+        assert "0.1.2" in run(["--version"], d, env).stdout
 
 
 if __name__ == "__main__":
