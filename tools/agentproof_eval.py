@@ -172,7 +172,23 @@ def load_key() -> bytes:
 
 
 def canonical(entry: dict) -> bytes:
-    return json.dumps(entry, sort_keys=True, default=str).encode()
+    # Round-trip through JSON once (no key sorting yet) so a dict with
+    # non-string keys (e.g. ints) is already the plain-string form a
+    # verifier will read back off disk, before sorting for the signed
+    # message -- otherwise sorting by original key type at sign time can
+    # disagree with sorting by string at verify time and change the signed
+    # bytes even though nothing was tampered with.
+    canon = json.loads(json.dumps(entry, default=str))
+    return json.dumps(canon, sort_keys=True, default=str).encode()
+
+
+def _reject_duplicate_keys(pairs):
+    seen = set()
+    for k, _ in pairs:
+        if k in seen:
+            raise ValueError(f"duplicate key {k!r}")
+        seen.add(k)
+    return dict(pairs)
 
 
 def _value(v: str):
@@ -197,9 +213,13 @@ def verify_lines(lines, pub: bytes):
         if not line.strip():
             continue
         try:
-            e = json.loads(line)
-        except ValueError:
+            e = json.loads(line, object_pairs_hook=_reject_duplicate_keys)
+        except json.JSONDecodeError:
             return False, f"entry {i + 1} is not valid JSON"
+        except ValueError as exc:
+            return False, f"entry {i + 1} contains duplicate JSON keys ({exc}) -- rejected as ambiguous, possibly tampered"
+        if not isinstance(e, dict):
+            return False, f"entry {i + 1} is not a JSON object (got {type(e).__name__}) -- rejected"
         if e.get("prev_hash") != expected:
             return False, f"entry {i + 1}: prev_hash does not match the entry before it"
         sig, eh = e.get("signature"), e.get("entry_hash")

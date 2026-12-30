@@ -16,8 +16,12 @@ independently verified by anyone, without trusting the agent's own summary of
 events.
 
 Each log entry is signed with Ed25519 and references the SHA-256 hash of the
-entry before it. Editing, deleting, or inserting an entry breaks the chain in a
-way `verify()` will always catch.
+entry before it. Editing, reordering, or deleting/inserting an entry that
+something *later in the log* still points back to breaks the chain in a way
+`verify()` will always catch. It does **not** catch entries dropped off the
+*end* of the log with nothing after them to miss the gap — that needs
+[external anchoring](#anchoring--immutable-even-to-you), which is a separate,
+real feature below, not a caveat to read past.
 
 ## Status
 
@@ -37,7 +41,7 @@ way `verify()` will always catch.
 
 - **Ed25519 signatures + SHA-256 hash chain** — every entry is signed and bound to the one before it.
 - **Verifiable offline, by anyone** — a third party checks a log against a published public key; no server and no trust in the agent required.
-- **Tamper-evident** — any edit, deletion, or insertion breaks `verify()`.
+- **Tamper-evident** — any edit, reorder, or interior deletion/insertion breaks `verify()` (tail truncation needs [anchoring](#anchoring--immutable-even-to-you) too — see above).
 - **Key rotation** — roll signing keys while keeping the chain continuously verifiable (`rotate_key`, `verify_chain_history`).
 - **External anchoring** — publish a checkpoint so history becomes immutable *even to the key holder*, not just to outsiders (`make_anchor`, `verify_against_anchor`). See [Anchoring](#anchoring--immutable-even-to-you).
 - **Boundary capture** — sign the *real* tool I/O (call args, results, file bytes before/after, command output, HTTP body) by hash, so proof binds to what actually happened, not the agent's self-report (`Recorder`, `verify_artifact`). See [Boundary capture](#boundary-capture--prove-what-actually-happened).

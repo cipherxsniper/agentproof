@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Tuple
 
-from .core import ProofChainError, verify_log
+from .core import ProofChainError, _parse_strict_object, verify_log
 
 ANCHOR_VERSION = 1
 
@@ -57,8 +57,8 @@ def make_anchor(log_path, label: Optional[str] = None) -> dict:
     if not lines:
         raise ProofChainError(f"cannot anchor {log_path}: log does not exist or is empty")
     try:
-        head = json.loads(lines[-1])["entry_hash"]
-    except (json.JSONDecodeError, KeyError) as e:
+        head = _parse_strict_object(lines[-1])["entry_hash"]
+    except (json.JSONDecodeError, KeyError, ValueError) as e:
         raise ProofChainError(f"cannot anchor {log_path}: last line is not a valid entry ({e})")
     return {
         "version": ANCHOR_VERSION,
@@ -110,8 +110,8 @@ def verify_against_anchor(
             f"{len(lines)} — entries at or before the anchor were removed"
         )
     try:
-        anchored_hash = json.loads(lines[n - 1])["entry_hash"]
-    except (json.JSONDecodeError, KeyError, IndexError) as e:
+        anchored_hash = _parse_strict_object(lines[n - 1])["entry_hash"]
+    except (json.JSONDecodeError, KeyError, IndexError, ValueError) as e:
         return False, f"could not read entry {n} to check against the anchor ({e})"
 
     if anchored_hash != anchor["log_head_hash"]:
