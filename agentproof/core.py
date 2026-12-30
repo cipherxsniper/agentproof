@@ -5,9 +5,12 @@ autonomous agents.
 Design goals:
   - Every event an agent takes (tool call, decision, self-modification)
     can be signed with an Ed25519 key and appended to a JSONL log.
-  - Each entry references the SHA-256 hash of the previous entry, so any
-    tampering — insertion, deletion, or edit — breaks the chain and is
-    detectable by verify().
+  - Each entry references the SHA-256 hash of the previous entry, so
+    editing, inserting, reordering, or deleting any entry that something
+    *later in the file* still refers to breaks the chain and is detectable
+    by verify(). This does NOT cover dropping entries off the tail with
+    nothing after them to notice — see anchor.py, which exists precisely
+    to close that gap.
   - No dependency on any particular agent framework. This module has no
     opinion about what an "event" is; it just signs whatever dict you
     give it.
@@ -65,6 +68,52 @@ def _lock_release(lock_file) -> None:
 
 class ProofChainError(Exception):
     """Raised for configuration errors (e.g. no key available) or log corruption."""
+
+
+def _canonicalize(obj):
+    """
+    Round-trip obj through JSON once (no key sorting yet) so every dict key
+    is already the plain string a verifier will later read back off disk —
+    before the sort-keys pass used to build the signed message. Without
+    this, a dict with non-string keys (e.g. ints) sorts by its *original*
+    key type at sign time but by *string* at verify time (json.loads always
+    hands back string keys), which can reorder object members and change
+    the signed bytes even though nothing was tampered with.
+    """
+    return json.loads(json.dumps(obj, default=str))
+
+
+def _reject_duplicate_keys(pairs):
+    seen = set()
+    for k, _ in pairs:
+        if k in seen:
+            raise ValueError(f"duplicate key {k!r}")
+        seen.add(k)
+    return dict(pairs)
+
+
+def _parse_strict_object(text: str):
+    """
+    Parse one JSON object strictly: reject duplicate keys at any nesting
+    level (different JSON readers resolve duplicates differently — first vs.
+    last wins — so the mere presence of one makes a line untrustworthy
+    regardless of which value this parser happens to pick), and require the
+    top-level value to actually be an object, not e.g. a bare list or string.
+    Raises json.JSONDecodeError for malformed JSON, or ValueError for a
+    duplicate key / wrong top-level type.
+    """
+    parsed = json.loads(text, object_pairs_hook=_reject_duplicate_keys)
+    if not isinstance(parsed, dict):
+        raise ValueError(f"not a JSON object (got {type(parsed).__name__})")
+    return parsed
+
+
+def _public_key_bytes(pub: Ed25519PublicKey) -> bytes:
+    from cryptography.hazmat.primitives import serialization
+
+    return pub.public_bytes(
+        encoding=serialization.Encoding.Raw, format=serialization.PublicFormat.Raw
+    )
 
 
 def _require_key_len(raw: bytes, source: str) -> bytes:
@@ -198,9 +247,9 @@ def _read_last_entry_hash(log_path: Path) -> str:
     if not last_line:
         return "genesis"
     try:
-        parsed = json.loads(last_line)
+        parsed = _parse_strict_object(last_line)
         return parsed["entry_hash"]
-    except (json.JSONDecodeError, KeyError) as e:
+    except (json.JSONDecodeError, KeyError, ValueError) as e:
         raise ProofChainError(
             f"log {log_path} has a corrupt or incomplete final line "
             f"(likely a partial write from a crash mid-append): {e}. "
@@ -290,12 +339,12 @@ def sign_event(
     with open(lock_path, "w") as lockf:
         _lock_acquire(lockf)
         try:
-            entry = {
+            entry = _canonicalize({
                 "type": event_type,
                 "data": data,
                 "prev_hash": _read_last_entry_hash(log_path),
                 "signed_at": datetime.now(timezone.utc).isoformat(),
-            }
+            })
             msg = json.dumps(entry, sort_keys=True, default=str).encode()
             sig = base64.b64encode(priv.sign(msg)).decode()
             entry_hash = hashlib.sha256(msg + sig.encode()).hexdigest()
@@ -349,9 +398,14 @@ def verify_log(
                 continue
             i = count
             try:
-                entry = json.loads(line)
+                entry = json.loads(line, object_pairs_hook=_reject_duplicate_keys)
             except json.JSONDecodeError:
                 return False, f"entry {i} is not valid JSON — corrupt or partial write"
+            except ValueError as e:
+                return False, f"entry {i} contains duplicate JSON keys ({e}) — rejected as ambiguous, possibly tampered"
+
+            if not isinstance(entry, dict):
+                return False, f"entry {i} is not a JSON object (got {type(entry).__name__}) — rejected"
 
             if entry.get("prev_hash") != expected_prev:
                 return False, f"chain broken at entry {i}: prev_hash mismatch"
@@ -418,8 +472,10 @@ def rotate_key(
     Old entries are NOT re-signed and remain valid under the old public
     key forever -- rotation does not rewrite history. The new segment's
     first entry records the old segment's final entry_hash and public
-    key, so a verifier walking full history can link segment B back to
-    segment A explicitly, rather than trusting an open-ended key list.
+    key, PLUS a signature made with the OLD private key authorizing the
+    new key as its successor -- so a verifier walking full history can
+    confirm the old key itself vouched for this specific transition,
+    not just that the new segment's author claims it did.
 
     Raises ProofChainError if old_log_path doesn't exist/is empty, or
     if new_log_path already exists.
@@ -436,12 +492,21 @@ def rotate_key(
     if old_final_hash == "genesis":
         raise ProofChainError(f"old log {old_log_path} has no valid entries to rotate from")
 
-    old_pub_b64 = export_public_key(
-        signing_key=old_signing_key,
-        keyfile=old_keyfile,
-        env_var=old_env_var,
-        keyfile_env_var=old_keyfile_env_var,
-    )
+    old_priv, old_pub = _load_signer(old_signing_key, old_keyfile, old_env_var, old_keyfile_env_var)
+    old_pub_b64 = base64.b64encode(_public_key_bytes(old_pub)).decode()
+
+    new_priv = Ed25519PrivateKey.from_private_bytes(_coerce_key_bytes(new_signing_key))
+    new_pub_b64 = base64.b64encode(_public_key_bytes(new_priv.public_key())).decode()
+
+    auth_msg = json.dumps(
+        {
+            "action": "authorize_successor",
+            "prev_chain_final_hash": old_final_hash,
+            "new_pubkey": new_pub_b64,
+        },
+        sort_keys=True,
+    ).encode()
+    authorization = base64.b64encode(old_priv.sign(auth_msg)).decode()
 
     entry = sign_event(
         new_log_path,
@@ -450,10 +515,14 @@ def rotate_key(
             "prev_chain_log": str(old_log_path),
             "prev_chain_final_hash": old_final_hash,
             "prev_chain_pubkey": old_pub_b64,
+            "prev_chain_authorization": authorization,
         },
         signing_key=new_signing_key,
     )
     return entry
+
+
+UNAUTHENTICATED_ROTATION_MARKER = "UNAUTHENTICATED ROTATION LINK"
 
 
 def verify_chain_history(
@@ -463,25 +532,69 @@ def verify_chain_history(
     keyfile=None,
     env_var="AGENTPROOF_SIGNING_KEY",
     keyfile_env_var="AGENTPROOF_KEYFILE",
+    anchors=None,
+    allow_unauthenticated_rotation=False,
 ):
     """
     Like verify_log, but if the log's first entry is a "key_rotation"
     event linking back to a prior segment, recursively verifies that
     prior segment too (under ITS recorded public key), and confirms
-    the linkage itself is genuine: the prior segment's actual final
-    entry_hash must match what this segment's rotation entry claims.
+    the linkage itself is genuine:
+      - the prior segment's actual final entry_hash must match what this
+        segment's rotation entry claims;
+      - the rotation must carry a signature made with the OLD key itself
+        authorizing this specific new key as its successor -- without
+        this, a segment's author could self-declare an arbitrary
+        "predecessor" (a different log, under a different key) and this
+        function would happily walk and confirm that fabrication, since
+        nothing tied it to a key anyone actually trusts.
+
+    That authorization still does not stop the *current* key holder from
+    deleting a real prior segment, re-signing a different one under the
+    same old key, and re-rotating -- the result is internally consistent
+    either way. Closing that residual gap requires an externally
+    published commitment to the real segment's head. Pass `anchors`
+    (a dict of {str(log_path): anchor_dict}, anchor_dict from
+    make_anchor()) to pin expected heads for the current segment and/or
+    any linked prior ones; a pinned segment that doesn't match is
+    rejected even if the chain is otherwise self-consistent.
+
+    Rotation entries written before this authorization requirement
+    existed (no `prev_chain_authorization` field -- e.g. logs produced by
+    agentproof <= 0.3.0) are REJECTED BY DEFAULT, not silently downgraded
+    to trusting the self-declared link. To verify one anyway, either:
+      - pass `allow_unauthenticated_rotation=True`, or
+      - pin an anchor (via `anchors=`) that covers the linked prior
+        segment, which gives independent proof of its head instead of
+        relying on the missing self-declared authorization.
+    Either way, a successful result says so explicitly: the returned
+    message contains "UNAUTHENTICATED ROTATION LINK" so a caller can't
+    mistake this for a fully authenticated chain by only checking the
+    boolean.
 
     Returns (True, "<n> entries verified, chain intact (<k> segments)")
     on full success, or (False, "<reason>") on the first failure --
     in this segment or any linked prior one.
     """
     log_path = Path(log_path).expanduser()
-    ok, msg = verify_log(
-        log_path, pubkey_bytes=pubkey_bytes, signing_key=signing_key,
-        keyfile=keyfile, env_var=env_var, keyfile_env_var=keyfile_env_var,
-    )
+    if pubkey_bytes is None:
+        _, pub_obj = _load_signer(signing_key, keyfile, env_var, keyfile_env_var)
+        cur_pub_bytes = _public_key_bytes(pub_obj)
+    else:
+        cur_pub_bytes = pubkey_bytes
+
+    ok, msg = verify_log(log_path, pubkey_bytes=cur_pub_bytes)
     if not ok:
         return False, msg
+
+    if anchors:
+        pin = anchors.get(str(log_path))
+        if pin is not None:
+            from .anchor import verify_against_anchor
+
+            pin_ok, pin_msg = verify_against_anchor(log_path, pin, pubkey_bytes=cur_pub_bytes)
+            if not pin_ok:
+                return False, f"externally pinned anchor rejected {log_path}: {pin_msg}"
 
     lines = log_path.read_text().strip().splitlines()
     first = json.loads(lines[0])
@@ -493,11 +606,53 @@ def verify_chain_history(
     link = first["data"]
     prev_log = Path(link["prev_chain_log"])
     prev_pub_bytes = base64.b64decode(link["prev_chain_pubkey"])
+    authorization_b64 = link.get("prev_chain_authorization")
+    prev_log_is_pinned = bool(anchors) and anchors.get(str(prev_log)) is not None
+
+    unauth_warning = None
+    if authorization_b64:
+        auth_msg = json.dumps(
+            {
+                "action": "authorize_successor",
+                "prev_chain_final_hash": link["prev_chain_final_hash"],
+                "new_pubkey": base64.b64encode(cur_pub_bytes).decode(),
+            },
+            sort_keys=True,
+        ).encode()
+        try:
+            Ed25519PublicKey.from_public_bytes(prev_pub_bytes).verify(
+                base64.b64decode(authorization_b64), auth_msg
+            )
+        except InvalidSignature:
+            return False, (
+                "rotation authorization does not verify under the claimed prior "
+                "key -- the new key was never actually authorized by it"
+            )
+    elif allow_unauthenticated_rotation or prev_log_is_pinned:
+        reason = (
+            "allow_unauthenticated_rotation=True"
+            if allow_unauthenticated_rotation
+            else f"a pinned anchor covers {prev_log}"
+        )
+        unauth_warning = f"{UNAUTHENTICATED_ROTATION_MARKER} to {prev_log} (no prior-key authorization; allowed via {reason})"
+    else:
+        return False, (
+            "rotation entry has no prior-key authorization of the new key -- "
+            "refusing to trust a self-declared predecessor segment. Pass "
+            "allow_unauthenticated_rotation=True to verify a legacy log "
+            "anyway (reported as an unauthenticated link), or supply a "
+            "pinned anchor for the prior segment via anchors=."
+        )
 
     if not prev_log.exists():
         return False, f"linked prior segment {prev_log} not found -- cannot verify full history"
 
-    prev_ok, prev_msg = verify_chain_history(prev_log, pubkey_bytes=prev_pub_bytes)
+    prev_ok, prev_msg = verify_chain_history(
+        prev_log,
+        pubkey_bytes=prev_pub_bytes,
+        anchors=anchors,
+        allow_unauthenticated_rotation=allow_unauthenticated_rotation,
+    )
     if not prev_ok:
         return False, f"linked prior segment {prev_log} failed verification: {prev_msg}"
 
@@ -515,4 +670,13 @@ def verify_chain_history(
     prev_total = int(prev_total_match.group(1))
     prev_segments = int(prev_segments_match.group(1)) if prev_segments_match else 1
 
-    return True, f"{total + prev_total} entries verified, chain intact ({1 + prev_segments} segments)"
+    warnings = [unauth_warning] if unauth_warning else []
+    if UNAUTHENTICATED_ROTATION_MARKER in prev_msg:
+        bubbled = prev_msg.split(" -- ", 1)
+        if len(bubbled) == 2:
+            warnings.append(bubbled[1])
+
+    base_msg = f"{total + prev_total} entries verified, chain intact ({1 + prev_segments} segments)"
+    if warnings:
+        return True, base_msg + " -- " + "; ".join(warnings)
+    return True, base_msg
