@@ -37,9 +37,10 @@ def test_decorator_records_result_and_chain_verifies():
     ok, msg = verify_log(log, pubkey_bytes=pub)
     assert ok, msg
 
-    # the signed entry committed to the REAL return value's hash
-    entry = {"data": {"result_sha256": sha256_value(5)}}
-    matched, _ = verify_artifact(entry, body=5)
+    # the signed entry committed to the REAL return value
+    import json
+    entry = json.loads(open(log, encoding="utf-8").read())
+    matched, _ = verify_artifact(entry, body=5, pubkey_bytes=pub, role="result", opening=rec.open_commitment(entry, "result"))
     assert matched
 
 
@@ -78,7 +79,7 @@ def test_file_mutation_commits_before_and_after():
     assert art["sha256_before"] != art["sha256_after"]
 
     # a third party with the current file can confirm it matches the committed "after"
-    matched, actual = verify_artifact(entry, path=target)
+    matched, actual = verify_artifact(entry, path=target, pubkey_bytes=pub)
     assert matched and actual == art["sha256_after"]
 
     ok, msg = verify_log(log, pubkey_bytes=pub)
@@ -107,8 +108,8 @@ def test_verify_artifact_rejects_tampered_bytes():
     d = tempfile.mkdtemp(prefix="ap_rec_")
     rec, log, pub, _ = _rec(d)
     entry = rec.record_http("GET", "https://example.com/x", 200, body=b"real-body")
-    matched_true, _ = verify_artifact(entry, body=b"real-body")
-    matched_false, _ = verify_artifact(entry, body=b"TAMPERED")
+    matched_true, _ = verify_artifact(entry, body=b"real-body", pubkey_bytes=pub)
+    matched_false, _ = verify_artifact(entry, body=b"TAMPERED", pubkey_bytes=pub)
     assert matched_true and not matched_false
 
 

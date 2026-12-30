@@ -9,6 +9,7 @@ here are written down in SPEC.md, and test-vectors/ holds one example per rule.
 import base64
 import binascii
 import hashlib
+import hmac
 import json
 import os
 import random
@@ -414,6 +415,91 @@ def scan(path, pub=None, on_entry=None):
         return Report(False, "log does not exist", 0, None, None, 0)
     except OSError as e:
         return Report(False, f"log cannot be read: {type(e).__name__}", 0, None, None, 0)
+
+
+def entry_line(entry):
+    """The stored line for an entry given as a dict, or a raw line passed through."""
+    if isinstance(entry, str):
+        return entry.strip().encode("utf-8", "surrogatepass")
+    if isinstance(entry, (bytes, bytearray)):
+        return bytes(entry).strip()
+    if not isinstance(entry, dict):
+        raise FormatError("not an entry")
+    try:
+        body = json.dumps({k: v for k, v in entry.items() if k not in ("signature", "entry_hash")}, sort_keys=True)
+        tail = json.dumps({k: entry[k] for k in ("signature", "entry_hash")})
+    except (KeyError, TypeError, ValueError, RecursionError):
+        raise FormatError("not a signed entry")
+    return (body[:-1] + ", " + tail[1:]).encode("ascii")
+
+
+def check_entry(entry, pub):
+    """Verify one entry on its own (hash and signature, not its place in a log). Returns an Entry."""
+    x = parse_entry(entry_line(entry))
+    if not ed_verify(check_pubkey(pub), x.body, x.signature):
+        raise FormatError("invalid signature: forged, or signed by another key")
+    return x
+
+
+# ------------------------------------------------------------------------------------------------ commitments
+# A plain SHA-256 of a short value (a PIN, a yes/no, a common password) can be found by guessing. A commitment
+# is HMAC-SHA256 under a key only the signer can derive, with a fresh nonce, so equal values look unrelated and
+# guesses cannot be tested. The signer can later hand out the opening key of ONE commitment, which lets anyone
+# check that one value and reveals nothing about the others or about the signing key.
+_COMMIT = re.compile(r"hmac-sha256:([0-9a-f]{32}):([0-9a-f]{64})\Z", re.A)
+
+
+def value_bytes(x):
+    """Deterministic bytes for any value: bytes as they are, text as UTF-8, everything else as sorted JSON."""
+    if isinstance(x, (bytes, bytearray)):
+        return bytes(x)
+    if isinstance(x, str):
+        return x.encode("utf-8", "surrogatepass")
+    try:
+        try:
+            text = json.dumps(x, sort_keys=True, default=str, ensure_ascii=False)
+        except TypeError:                # keys of mixed types cannot be sorted until they are written as text
+            text = json.dumps(json.loads(json.dumps(x, default=str)), sort_keys=True, ensure_ascii=False)
+    except (TypeError, ValueError, RecursionError):
+        text = repr(x)
+    return text.encode("utf-8", "surrogatepass")
+
+
+def _tagged(x):
+    return (b"b" if isinstance(x, (bytes, bytearray)) else b"t" if isinstance(x, str) else b"j") + value_bytes(x)
+
+
+def commitment_root(seed):
+    return hmac.new(seed, b"agentproof/commitment-root/1", hashlib.sha256).digest()
+
+
+def _opening(root, nonce, role):
+    return hmac.new(root, b"agentproof/opening/1\0" + nonce + role.encode(), hashlib.sha256).digest()
+
+
+def _commit_mac(opening, role, value):
+    return hmac.new(opening, b"agentproof/commitment/1\0" + role.encode() + b"\0" + _tagged(value), hashlib.sha256).hexdigest()
+
+
+def commit(root, role, value):
+    nonce = os.urandom(16)
+    return f"hmac-sha256:{nonce.hex()}:{_commit_mac(_opening(root, nonce, role), role, value)}"
+
+
+def open_commitment(root, role, commitment):
+    """The hex key that lets someone else check this one commitment."""
+    m = _COMMIT.match(commitment) if isinstance(commitment, str) else None
+    if not m:
+        raise FormatError("not a commitment")
+    return _opening(root, bytes.fromhex(m.group(1)), role).hex()
+
+
+def check_commitment(commitment, role, value, opening):
+    m = _COMMIT.match(commitment) if isinstance(commitment, str) else None
+    # The key length is fixed: HMAC pads short keys, so two lengths could otherwise open one commitment.
+    if not m or not is_hash(opening):
+        return False
+    return hmac.compare_digest(_commit_mac(bytes.fromhex(opening), role, value), m.group(2))
 
 
 # ------------------------------------------------------------------------------------------------ files

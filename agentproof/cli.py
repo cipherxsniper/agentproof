@@ -8,6 +8,7 @@ AgentProof command line. Run `agentproof <command> --help` for details.
     agentproof anchor  LOG [--pubkey BASE64] [--label TEXT] [--out FILE]
     agentproof rotate  OLD_LOG NEW_LOG [--new-keyfile FILE]
     agentproof recover LOG
+    agentproof intents LOG [--pubkey BASE64]
 
 Exit codes: 0 the check passed, 1 the check failed, 2 the command could not run.
 """
@@ -31,6 +32,7 @@ from .core import (
     verify_chain_history,
     verify_log,
 )
+from .recorder import open_intents
 
 
 def _write_keyfile(path, raw: bytes) -> None:
@@ -131,6 +133,14 @@ def _cmd_recover(args):
     return 0
 
 
+def _cmd_intents(args):
+    left = open_intents(args.log_path, pubkey_bytes=_pubkey_arg(args.pubkey))
+    for x in left:
+        print(f"NO OUTCOME: entry {x['entry']}  {x['tool']}  started {x['signed_at']}  call {x['call_id']}")
+    print(f"FAIL: {len(left)} call(s) have no recorded outcome" if left else "OK: every started call has an outcome")
+    return 1 if left else 0
+
+
 def _parser():
     parser = argparse.ArgumentParser(prog="agentproof")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -171,6 +181,11 @@ def _parser():
     p = sub.add_parser("recover", help="Repair a log whose last line was torn by a crash; the damaged bytes are kept")
     p.add_argument("log_path")
     p.set_defaults(fn=_cmd_recover)
+
+    p = sub.add_parser("intents", help="List calls that were started but have no recorded outcome")
+    p.add_argument("log_path")
+    p.add_argument("--pubkey", metavar="BASE64")
+    p.set_defaults(fn=_cmd_intents)
     return parser
 
 

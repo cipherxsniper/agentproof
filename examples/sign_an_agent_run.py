@@ -51,7 +51,7 @@ def main():
     # (5) prove a real artifact matches what was signed
     out = os.path.join(os.path.dirname(log), "report.txt")
     entry = rec.record_file_mutation(out, lambda: open(out, "w").write("quarterly numbers"))
-    matched, _ = verify_artifact(entry, path=out)
+    matched, _ = verify_artifact(entry, path=out, pubkey_bytes=pub)
 
     # (6) an anchor to publish to an append-only surface you don't control
     anchor = make_anchor(log, label="end-of-run")

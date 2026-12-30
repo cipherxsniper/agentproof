@@ -146,5 +146,5 @@ def test_record_http_call_no_body(tmp_path, key):
 
     entry = record_http_call(log, "GET", "https://api.example.com/health",
                               status_code=200, signing_key=raw)
-    assert entry["data"]["request_hash"] is None
-    assert entry["data"]["response_hash"] is None
+    assert "request_commit" not in entry["data"] and "request_hash" not in entry["data"]
+    assert "response_commit" not in entry["data"] and "response_hash" not in entry["data"]
